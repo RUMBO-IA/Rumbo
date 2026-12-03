@@ -27,6 +27,11 @@ class InlineScripts(HTMLParser):
         if tag == "script" and not attrs:
             self._buffer = []
 
+    def handle_startendtag(self, tag, attrs):
+        if tag == "script":
+            raise SystemExit("self-closing script tag is not allowed")
+        super().handle_startendtag(tag, attrs)
+
     def handle_endtag(self, tag):
         if tag == "script" and self._buffer is not None:
             self.scripts.append("".join(self._buffer))
@@ -53,17 +58,20 @@ for part in csp.split(";"):
         if name in seen_directives:
             raise SystemExit(f"duplicate CSP directive: {name}")
         seen_directives.add(name)
-        csp_directives[tokens[0]] = set(tokens[1:])
-csp_sources = set().union(*csp_directives.values()) if csp_directives else set()
+        csp_directives[name] = set(tokens[1:])
 
-assert f"'sha256-{script_hash}'" in csp_directives.get("script-src", set())
+script_sources = csp_directives.get("script-src", set())
+assert f"'sha256-{script_hash}'" in script_sources
 assert "script-src 'self'" in csp and "'unsafe-inline'" not in csp.split("style-src")[0]
 assert "script-src-attr 'none'" in csp
 
 COOKIEYES_SCRIPT = "https://cdn-cookieyes.com/client_data/7b543bb9f5d3733c1f7e966ca7392b40/script.js"
 assert COOKIEYES_SCRIPT in html
-assert "https://cdn-cookieyes.com" in csp_sources
-assert "https://*.cookieyes.com" in csp_sources
+# script-src-elem takes precedence over script-src for script elements.
+script_element_sources = csp_directives.get("script-src-elem", script_sources)
+assert {"https://cdn-cookieyes.com"} <= script_element_sources, "missing CookieYes script source"
+cookieyes_connection_sources = {"https://cdn-cookieyes.com", "https://*.cookieyes.com"}
+assert cookieyes_connection_sources <= csp_directives.get("connect-src", set()), "missing CookieYes connection sources"
 for directive in ["object-src 'none'", "frame-ancestors 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'self'", "connect-src 'self'", "upgrade-insecure-requests"]:
     assert directive in csp, directive
 assert headers["X-Content-Type-Options"] == "nosniff"
