@@ -173,6 +173,37 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertFalse(gate.is_legacy_metadata_exception(integrated, "committer-email"))
         self.assertFalse(gate.is_legacy_metadata_exception("f" * 40, "committer-name"))
 
+    def test_pr389_rebase_exception_in_metadata_scan_is_exact_sha_and_name_only(self):
+        integrated = "b8ea610b9dceacb42648c5636696b53caddb1131"
+        near_match = integrated[:-1] + "0"
+        public_email = "293577326+fscfede-beep@users.noreply.github.com"
+        private_name = "Private Committer Name"
+        private_email = "private.person" + "@" + "example.test"
+        public_fields = (gate.PUBLIC_NAME, public_email, private_name, public_email)
+        denied = {gate.sha(private_name)}
+        cases = (
+            ("exact SHA", integrated, public_fields, []),
+            ("different final digit", near_match, public_fields, ["committer-name"]),
+            (
+                "other fields on exact SHA",
+                integrated,
+                ("Private Author Name", private_email, private_name, private_email),
+                ["author-name", "author-email", "committer-email"],
+            ),
+        )
+
+        for label, commit_sha, fields, expected_fields in cases:
+            with self.subTest(label=label):
+                with mock.patch.object(
+                    gate.subprocess,
+                    "check_output",
+                    side_effect=[f"{commit_sha}\n", "\x00".join(fields) + "\n"],
+                ):
+                    self.assertEqual(
+                        gate.commit_metadata_violations(commit_sha, denied),
+                        [f"git:commit:{commit_sha}:{field}" for field in expected_fields],
+                    )
+
     def test_full_ancestry_metadata_scan_checks_head_and_ancestors(self):
         head, ancestor = "1" * 40, "2" * 40
         email = "293577326+fscfede-beep@users.noreply.github.com"
