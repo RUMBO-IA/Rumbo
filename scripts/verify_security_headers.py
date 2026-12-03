@@ -45,9 +45,14 @@ assert len(scripts) == 1, f"expected one inline script, got {len(scripts)}"
 script_hash = base64.b64encode(hashlib.sha256(scripts[0].encode()).digest()).decode()
 csp = headers.get("Content-Security-Policy", "")
 csp_directives = {}
+seen_directives = set()
 for part in csp.split(";"):
     tokens = part.split()
     if tokens:
+        name = tokens[0].lower()
+        if name in seen_directives:
+            raise SystemExit(f"duplicate CSP directive: {name}")
+        seen_directives.add(name)
         csp_directives[tokens[0]] = set(tokens[1:])
 csp_sources = set().union(*csp_directives.values()) if csp_directives else set()
 
