@@ -1,11 +1,13 @@
 import base64
 import hashlib
 import json
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 
 
 COOKIEYES_SCRIPT = "https://cdn-cookieyes.com/client_data/7b543bb9f5d3733c1f7e966ca7392b40/script.js"
+CSP_KEYWORDS = {"'self'", "'none'", "'unsafe-inline'", "'strict-dynamic'"}
 
 
 class ScriptParser(HTMLParser):
@@ -33,15 +35,16 @@ class ScriptParser(HTMLParser):
 
 
 def parse_csp(policy: str) -> dict[str, list[str]]:
+    assert policy.isascii(), "CSP must contain only ASCII characters"
     directives: dict[str, list[str]] = {}
     for segment in policy.split(";"):
-        parts = segment.split()
+        parts = re.findall(r"[^\t\n\f\r ]+", segment)
         if not parts:
             continue
         name, *tokens = parts
         name = name.lower()
         assert name not in directives, f"duplicate CSP directive: {name}"
-        directives[name] = tokens
+        directives[name] = [token.lower() if token.lower() in CSP_KEYWORDS else token for token in tokens]
     return directives
 
 
@@ -65,15 +68,23 @@ def verify(root: Path) -> str:
     script_hash = base64.b64encode(hashlib.sha256(scripts[0].encode("utf-8")).digest()).decode()
     directives = parse_csp(headers.get("Content-Security-Policy", ""))
 
-    script_sources = directives.get("script-src", [])
-    assert f"'sha256-{script_hash}'" in script_sources, "script-src hash"
-    assert "'self'" in script_sources, "script-src 'self'"
     for name in ("default-src", "script-src", "script-src-attr", "script-src-elem"):
         assert "'unsafe-inline'" not in directives.get(name, []), f"{name} 'unsafe-inline'"
+    for name in ("script-src", "script-src-elem"):
+        if name == "script-src-elem" and name not in directives:
+            continue
+        sources = directives.get(name, [])
+        assert f"'sha256-{script_hash}'" in sources, f"{name} hash"
+        assert any(source == "https://cdn-cookieyes.com" for source in sources), f"{name} CookieYes CDN"
+    assert "'self'" in directives["script-src"], "script-src 'self'"
+    # With strict-dynamic the browser ignores host sources for parser-inserted scripts.
+    effective_script_directive = "script-src-elem" if "script-src-elem" in directives else "script-src"
+    assert "'strict-dynamic'" not in directives[effective_script_directive], (
+        f"{effective_script_directive} 'strict-dynamic'"
+    )
     assert "'none'" in directives.get("script-src-attr", []), "script-src-attr 'none'"
 
     assert COOKIEYES_SCRIPT in parser.sources
-    assert any(source == "https://cdn-cookieyes.com" for source in script_sources), "script-src CookieYes CDN"
     assert "https://*.cookieyes.com" in directives.get("connect-src", []), "connect-src CookieYes wildcard"
     for name, token in (
         ("object-src", "'none'"),

@@ -76,6 +76,42 @@ class VerifySecurityHeadersTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "duplicate CSP directive: script-src"):
             verify(self.root)
 
+    def test_csp_separators_must_be_ascii_whitespace(self):
+        self.set_policy(self.policy.replace("script-src ", "script-src\t ", 1))
+        self.assertEqual(verify(self.root), DIGEST)
+
+        for separator in ("\u00a0", "\v"):
+            with self.subTest(separator=separator):
+                self.set_policy(self.policy.replace("script-src ", f"script-src{separator}", 1))
+                with self.assertRaises(AssertionError):
+                    verify(self.root)
+
+    def test_csp_keyword_case_does_not_change_validation(self):
+        self.set_policy(self.policy.replace("'self'", "'SELF'").replace("'none'", "'NONE'"))
+        self.assertEqual(verify(self.root), DIGEST)
+
+        self.set_policy(self.policy.replace("script-src ", "script-src 'UNSAFE-INLINE' ", 1))
+        with self.assertRaisesRegex(AssertionError, "script-src 'unsafe-inline'"):
+            verify(self.root)
+
+    def test_script_src_elem_must_permit_both_scripts(self):
+        hash_token = f"'sha256-{DIGEST}'"
+        for sources, error in (
+            ("", "script-src-elem hash"),
+            (CDN, "script-src-elem hash"),
+            (f"{hash_token.lower()} {CDN}", "script-src-elem hash"),
+            (hash_token, "script-src-elem CookieYes CDN"),
+            (f"{hash_token} {CDN} 'STRICT-DYNAMIC'", "script-src-elem 'strict-dynamic'"),
+            (f"{hash_token} {CDN}", None),
+        ):
+            with self.subTest(sources=sources):
+                self.set_policy(self.policy + f"; script-src-elem {sources}")
+                if error:
+                    with self.assertRaisesRegex(AssertionError, error):
+                        verify(self.root)
+                else:
+                    self.assertEqual(verify(self.root), DIGEST)
+
     def test_style_and_script_directive_order_does_not_matter(self):
         segments = self.policy.split("; ")
         style = next(segment for segment in segments if segment.startswith("style-src "))
