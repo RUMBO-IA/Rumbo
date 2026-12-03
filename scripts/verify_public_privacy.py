@@ -101,6 +101,12 @@ LEGACY_METADATA_EXCEPTIONS = {
     "f9b002bf3900088233a3a8989709aa97d83e5482": frozenset(
         {"committer-name"}
     ),
+    # PR #389 passed the privacy gate before integration. The public main
+    # commit retained its tree and author identity but has an unapproved
+    # committer name. Its committer email still passes the allowlist.
+    "b8ea610b9dceacb42648c5636696b53caddb1131": frozenset(
+        {"committer-name"}
+    ),
 }
 
 
