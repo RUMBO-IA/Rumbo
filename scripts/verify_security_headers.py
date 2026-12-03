@@ -68,12 +68,12 @@ def verify(root: Path) -> str:
     script_sources = directives.get("script-src", [])
     assert f"'sha256-{script_hash}'" in script_sources, "script-src hash"
     assert "'self'" in script_sources, "script-src 'self'"
-    for name in ("default-src", "script-src", "script-src-attr"):
+    for name in ("default-src", "script-src", "script-src-attr", "script-src-elem"):
         assert "'unsafe-inline'" not in directives.get(name, []), f"{name} 'unsafe-inline'"
     assert "'none'" in directives.get("script-src-attr", []), "script-src-attr 'none'"
 
     assert COOKIEYES_SCRIPT in parser.sources
-    assert "https://cdn-cookieyes.com" in script_sources, "script-src CookieYes CDN"
+    assert any(source == "https://cdn-cookieyes.com" for source in script_sources), "script-src CookieYes CDN"
     assert "https://*.cookieyes.com" in directives.get("connect-src", []), "connect-src CookieYes wildcard"
     for name, token in (
         ("object-src", "'none'"),
