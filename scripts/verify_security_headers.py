@@ -119,7 +119,7 @@ for policy in policies:
             assert all(source.lower() != "'unsafe-inline'" for source in sources), "unexpected 'unsafe-inline'"
     if script_element_sources is not None:
         assert f"'sha256-{script_hash}'" in script_element_sources, "missing inline script hash in effective script sources"
-        assert "https://cdn-cookieyes.com" in script_element_sources, "missing CookieYes script source"
+        assert {"https://cdn-cookieyes.com"} <= script_element_sources, "missing CookieYes script source"
         if any(source.lower() == "'strict-dynamic'" for source in script_element_sources):
             assert all(has_cookieyes_authorization(attrs, script_element_sources) for attrs in cookieyes_scripts), (
                 "CookieYes script needs a matching nonce or integrity hashes with strict-dynamic"
