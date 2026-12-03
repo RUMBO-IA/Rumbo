@@ -4,7 +4,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.verify_security_headers import verify
+if __package__:
+    from .verify_security_headers import verify
+else:
+    from verify_security_headers import verify
 
 
 ROOT = Path(__file__).resolve().parents[1]
