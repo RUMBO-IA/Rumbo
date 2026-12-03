@@ -173,8 +173,33 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertFalse(gate.is_legacy_metadata_exception(integrated, "committer-email"))
         self.assertFalse(gate.is_legacy_metadata_exception("f" * 40, "committer-name"))
 
-    def test_full_ancestry_metadata_scan_passes_current_clean_history(self):
-        self.assertEqual(gate.commit_metadata_violations("HEAD", set()), [])
+    def test_full_ancestry_metadata_scan_checks_names_on_ancestors(self):
+        head = "1" * 40
+        ancestor = "2" * 40
+        email = "sebastian@rumbo.verso.fans"
+
+        for ancestor_name, expected in (
+            ("Sebastián", []),
+            (
+                "Private Ancestor",
+                [
+                    f"git:commit:{ancestor}:author-name",
+                    f"git:commit:{ancestor}:committer-name",
+                ],
+            ),
+        ):
+            def fake_check_output(args, **kwargs):
+                if args == ["git", "rev-list", "HEAD"]:
+                    return f"{head}\n{ancestor}\n"
+                if args[:4] == ["git", "show", "-s", "--format=%an%x00%ae%x00%cn%x00%ce"]:
+                    name = {head: "Sebastián", ancestor: ancestor_name}[args[4]]
+                    return "\x00".join((name, email, name, email)) + "\n"
+                raise AssertionError(args)
+
+            with self.subTest(ancestor_name=ancestor_name), mock.patch.object(
+                gate.subprocess, "check_output", side_effect=fake_check_output
+            ):
+                self.assertEqual(gate.commit_metadata_violations("HEAD", set()), expected)
 
     def test_metadata_scan_refs_include_selected_ref_and_all_public_refs(self):
         env = {
