@@ -33,7 +33,7 @@ jobs:
           RUMBO_PRIVACY_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           # On PRs, only scan the PR head ancestry. fetch-depth:0 + --all would also
           # pull every dirty open branch tip and fail unrelated PRs.
-          RUMBO_PRIVACY_SCAN_ALL_REFS: ${{ github.event_name == 'push' && '1' || '0' }}
+          RUMBO_PRIVACY_SCAN_ALL_REFS: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '1' || '0' }}
         run: python scripts/verify_public_privacy.py
       - name: Test commercial coherence verifier
         run: python -m unittest scripts/test_verify_commercial_coherence.py
