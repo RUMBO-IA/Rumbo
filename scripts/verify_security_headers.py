@@ -90,9 +90,13 @@ scripts = parser.scripts
 assert len(scripts) == 1, f"expected one inline script, got {len(scripts)}"
 script_hash = base64.b64encode(hashlib.sha256(scripts[0].encode()).digest()).decode()
 csp = headers.get("Content-Security-Policy", "")
+if not csp.isascii():
+    raise SystemExit("Content-Security-Policy must contain only ASCII characters")
+
 csp_directives = {}
 for part in csp.split(";"):
-    tokens = part.split()
+    # CSP whitespace is space, tab, line feed, form feed, or carriage return.
+    tokens = re.findall(r"[^ \t\n\f\r]+", part)
     if tokens:
         # CSP directive names are case insensitive, and the first occurrence wins.
         csp_directives.setdefault(tokens[0].lower(), set(tokens[1:]))
