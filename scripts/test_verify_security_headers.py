@@ -93,6 +93,11 @@ class VerifySecurityHeadersTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, f"{name} 'unsafe-inline'"):
                     verify(self.root)
 
+    def test_script_src_elem_rejects_unsafe_inline_before_style_src(self):
+        self.set_policy(self.policy.replace("style-src ", "script-src-elem 'unsafe-inline'; style-src ", 1))
+        with self.assertRaisesRegex(AssertionError, "script-src-elem 'unsafe-inline'"):
+            verify(self.root)
+
     def test_missing_policy_fails_with_assertion(self):
         self.headers.remove(self.csp)
         self.save_config()
