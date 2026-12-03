@@ -61,14 +61,14 @@ for part in csp.split(";"):
         csp_directives[name] = set(tokens[1:])
 
 script_sources = csp_directives.get("script-src", set())
-assert f"'sha256-{script_hash}'" in script_sources
+# script-src-elem takes precedence over script-src for script elements.
+script_element_sources = csp_directives.get("script-src-elem", script_sources)
+assert f"'sha256-{script_hash}'" in script_element_sources, "missing inline script hash in effective script sources"
 assert "script-src 'self'" in csp and "'unsafe-inline'" not in csp.split("style-src")[0]
 assert "script-src-attr 'none'" in csp
 
 COOKIEYES_SCRIPT = "https://cdn-cookieyes.com/client_data/7b543bb9f5d3733c1f7e966ca7392b40/script.js"
 assert COOKIEYES_SCRIPT in html
-# script-src-elem takes precedence over script-src for script elements.
-script_element_sources = csp_directives.get("script-src-elem", script_sources)
 assert {"https://cdn-cookieyes.com"} <= script_element_sources, "missing CookieYes script source"
 cookieyes_connection_sources = {"https://cdn-cookieyes.com", "https://*.cookieyes.com"}
 assert cookieyes_connection_sources <= csp_directives.get("connect-src", set()), "missing CookieYes connection sources"
