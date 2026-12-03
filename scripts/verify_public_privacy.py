@@ -101,6 +101,11 @@ LEGACY_METADATA_EXCEPTIONS = {
     "f9b002bf3900088233a3a8989709aa97d83e5482": frozenset(
         {"committer-name"}
     ),
+    # GitHub recreated the approved PR #389 commit on public main. Only the
+    # resulting committer name failed the gate; keep checking the email.
+    "b8ea610b9dceacb42648c5636696b53caddb1131": frozenset(
+        {"committer-name"}
+    ),
 }
 
 

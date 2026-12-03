@@ -197,6 +197,26 @@ class PrivacyGateRegressionTests(unittest.TestCase):
                 [f"git:commit:{ancestor}:author-name", f"git:commit:{ancestor}:committer-name"],
             )
 
+    def test_pr389_exception_preserves_all_other_metadata_checks(self):
+        integrated = "b8ea610b9dceacb42648c5636696b53caddb1131"
+        other = "f" * 40
+        metadata = "\x00".join(("Unapproved Name", "unapproved", "Unapproved Name", "unapproved"))
+        with mock.patch.object(gate.subprocess, "check_output", side_effect=[
+            f"{integrated}\n{other}\n", metadata, metadata,
+        ]):
+            self.assertEqual(
+                gate.commit_metadata_violations("HEAD", set()),
+                [
+                    f"git:commit:{integrated}:author-name",
+                    f"git:commit:{integrated}:author-email",
+                    f"git:commit:{integrated}:committer-email",
+                    f"git:commit:{other}:author-name",
+                    f"git:commit:{other}:author-email",
+                    f"git:commit:{other}:committer-name",
+                    f"git:commit:{other}:committer-email",
+                ],
+            )
+
     def test_metadata_scan_refs_include_selected_ref_and_all_public_refs(self):
         env = {
             "RUMBO_PRIVACY_COMMIT_SHA": "abc123",
