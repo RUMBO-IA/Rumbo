@@ -80,6 +80,27 @@ LEGACY_METADATA_EXCEPTIONS = {
     "2d8b86c86d6ce0da2b98145b5a75e002367efe6b": frozenset(
         {"committer-name"}
     ),
+    # PR #386 exact-head metadata was approved before promotion, but GitHub's
+    # server-side rebase rewrote only the committer name on public main.
+    # Keep these exceptions exact-SHA and exact-field only.
+    "77c731689c582e6e7023a679e52dc1633d76f93b": frozenset(
+        {"committer-name"}
+    ),
+    "81d76538e2cb0797813f5281c127aa334d66f33b": frozenset(
+        {"committer-name"}
+    ),
+    "80a7e0b810b2f5920545249e3fab31ffa16df662": frozenset(
+        {"committer-name"}
+    ),
+    "79ef3a54c055f087007d4c2a5ff2d4191981313c": frozenset(
+        {"committer-name"}
+    ),
+    "ace216e769451c5d9a9feb2546b4518edc391362": frozenset(
+        {"committer-name"}
+    ),
+    "f9b002bf3900088233a3a8989709aa97d83e5482": frozenset(
+        {"committer-name"}
+    ),
 }
 
 
