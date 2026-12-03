@@ -173,6 +173,17 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertFalse(gate.is_legacy_metadata_exception(integrated, "committer-email"))
         self.assertFalse(gate.is_legacy_metadata_exception("f" * 40, "committer-name"))
 
+    def test_pr389_integration_exception_is_exact_sha_and_field(self):
+        integrated = "b8ea610b9dceacb42648c5636696b53caddb1131"
+        self.assertTrue(gate.is_legacy_metadata_exception(integrated, "committer-name"))
+        for field in ("author-name", "author-email", "committer-email"):
+            self.assertFalse(gate.is_legacy_metadata_exception(integrated, field))
+        self.assertFalse(
+            gate.is_legacy_metadata_exception(
+                "b57cff48a3e1493de0cdc4f0615ccca2427c3de2", "committer-name"
+            )
+        )
+
     def test_full_ancestry_metadata_scan_checks_head_and_ancestors(self):
         head, ancestor = "1" * 40, "2" * 40
         email = "293577326+fscfede-beep@users.noreply.github.com"
