@@ -173,6 +173,29 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertFalse(gate.is_legacy_metadata_exception(integrated, "committer-email"))
         self.assertFalse(gate.is_legacy_metadata_exception("f" * 40, "committer-name"))
 
+    def test_pr389_integration_exception_is_limited_to_committer_name(self):
+        integrated = "b8ea610b9dceacb42648c5636696b53caddb1131"
+        unrelated = "a" * 40
+        email = "private.committer" + "@" + "example.test"
+        metadata = "\x00".join(("Private Author", email, "Private Committer", email))
+
+        with mock.patch.object(
+            gate.subprocess, "check_output",
+            side_effect=[f"{integrated}\n{unrelated}\n", metadata, metadata],
+        ):
+            self.assertEqual(
+                gate.commit_metadata_violations("--all", {gate.sha("Private Committer")}),
+                [
+                    f"git:commit:{integrated}:author-name",
+                    f"git:commit:{integrated}:author-email",
+                    f"git:commit:{integrated}:committer-email",
+                    f"git:commit:{unrelated}:author-name",
+                    f"git:commit:{unrelated}:author-email",
+                    f"git:commit:{unrelated}:committer-name",
+                    f"git:commit:{unrelated}:committer-email",
+                ],
+            )
+
     def test_full_ancestry_metadata_scan_checks_head_and_ancestors(self):
         head, ancestor = "1" * 40, "2" * 40
         email = "293577326+fscfede-beep@users.noreply.github.com"
