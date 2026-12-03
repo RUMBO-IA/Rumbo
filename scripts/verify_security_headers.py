@@ -48,7 +48,8 @@ csp_directives = {}
 for part in csp.split(";"):
     tokens = part.split()
     if tokens:
-        csp_directives[tokens[0]] = set(tokens[1:])
+        # Preserve first directive occurrence (browser CSP behavior).
+        csp_directives.setdefault(tokens[0], set(tokens[1:]))
 csp_sources = set().union(*csp_directives.values()) if csp_directives else set()
 
 assert f"'sha256-{script_hash}'" in csp_directives.get("script-src", set())
