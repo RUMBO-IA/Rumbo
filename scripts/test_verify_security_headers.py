@@ -72,11 +72,19 @@ class SecurityHeadersVerifierTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, f"expected one inline script, got {count}"):
                     self.verify(markup)
 
+    def test_does_not_count_an_unterminated_script_even_with_a_matching_body(self):
+        with self.assertRaisesRegex(AssertionError, "^expected one inline script, got 0$"):
+            self.verify(f"<script>{BODY}")
+
     def test_rejects_self_closing_script_tags(self):
         for tag in ("<script/>", '<SCRIPT src="/local.js" />'):
             with self.subTest(tag=tag):
                 with self.assertRaisesRegex(SystemExit, "^self-closing script tag is not allowed$"):
                     self.verify(tag + INLINE_TAG)
+
+    def test_accepts_self_closing_void_elements_alongside_a_valid_script(self):
+        markup = '<meta charset="utf-8" />' + INLINE_TAG
+        self.assertEqual(self.verify(markup), f"SECURITY_HEADERS_PASS {BODY_HASH}")
 
     def test_rejects_hash_after_script_whitespace_changes(self):
         with self.assertRaises(AssertionError):

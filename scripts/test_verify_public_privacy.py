@@ -202,6 +202,20 @@ class PrivacyGateRegressionTests(unittest.TestCase):
                          for field in ("author-name", "committer-name")],
                     )
 
+            with self.subTest("different violations in both commits"), mock.patch.dict(
+                metadata,
+                {
+                    head: "\x00".join(("Private Author Name", email, gate.PUBLIC_NAME, email)),
+                    ancestor: "\x00".join(
+                        (gate.PUBLIC_NAME, email, "Private Committer Name", email)
+                    ),
+                },
+            ):
+                self.assertCountEqual(
+                    gate.commit_metadata_violations("HEAD", set()),
+                    [f"git:commit:{head}:author-name", f"git:commit:{ancestor}:committer-name"],
+                )
+
     def test_metadata_scan_refs_include_selected_ref_and_all_public_refs(self):
         env = {
             "RUMBO_PRIVACY_COMMIT_SHA": "abc123",
