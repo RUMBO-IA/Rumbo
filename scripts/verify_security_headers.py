@@ -1,4 +1,4 @@
-import base64, hashlib, json
+import base64, hashlib, json, re
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -21,11 +21,18 @@ class InlineScripts(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=False)
         self.scripts = []
+        self.external_scripts = []
         self._buffer = None
 
     def handle_starttag(self, tag, attrs):
-        if tag == "script" and not attrs:
-            self._buffer = []
+        if tag == "script":
+            if not attrs:
+                self._buffer = []
+            else:
+                # Like the browser, keep the first occurrence of each attribute.
+                attributes = dict(reversed(attrs))
+                if attributes.get("src"):
+                    self.external_scripts.append(attributes)
 
     def handle_startendtag(self, tag, attrs):
         if tag == "script":
@@ -40,6 +47,40 @@ class InlineScripts(HTMLParser):
     def handle_data(self, data):
         if self._buffer is not None:
             self._buffer.append(data)
+
+
+def has_cookieyes_authorization(attrs, sources):
+    nonce = attrs.get("nonce")
+    for source in sources:
+        match = re.fullmatch(r"'nonce-([A-Za-z0-9+/_-]+={0,2})'", source, re.IGNORECASE | re.ASCII)
+        if match and nonce == match[1]:
+            return True
+
+    # SRI on this cross-origin script requires a CORS request. The browser
+    # verifies the response against the integrity metadata at load time.
+    if "crossorigin" not in attrs:
+        return False
+    integrity = re.findall(r"[^ \t\n\f\r]+", attrs.get("integrity") or "")
+    if not integrity:
+        return False
+
+    digest_pattern = {
+        "sha256": r"[A-Za-z0-9+/_-]{43}=?",
+        "sha384": r"[A-Za-z0-9+/_-]{64}",
+        "sha512": r"[A-Za-z0-9+/_-]{86}(?:==)?",
+    }
+    # CSP requires every integrity hash on the script to appear in the policy.
+    policy_hashes = {
+        (prefix.lower(), digest)
+        for prefix, _, digest in (source[1:-1].partition("-") for source in sources
+                                  if source.startswith("'") and source.endswith("'"))
+    }
+    for token in integrity:
+        algorithm, _, digest = token.partition("-")
+        if (algorithm not in digest_pattern or not re.fullmatch(digest_pattern[algorithm], digest)
+                or (algorithm, digest) not in policy_hashes):
+            return False
+    return True
 
 
 parser = InlineScripts()
@@ -68,8 +109,13 @@ assert "script-src 'self'" in csp and "'unsafe-inline'" not in csp.split("style-
 assert "script-src-attr 'none'" in csp
 
 COOKIEYES_SCRIPT = "https://cdn-cookieyes.com/client_data/7b543bb9f5d3733c1f7e966ca7392b40/script.js"
-assert COOKIEYES_SCRIPT in html
+cookieyes_scripts = [attrs for attrs in parser.external_scripts if attrs["src"] == COOKIEYES_SCRIPT]
+assert cookieyes_scripts, "missing CookieYes script element"
 assert {"https://cdn-cookieyes.com"} <= script_element_sources, "missing CookieYes script source"
+if any(source.lower() == "'strict-dynamic'" for source in script_element_sources):
+    assert all(has_cookieyes_authorization(attrs, script_element_sources) for attrs in cookieyes_scripts), (
+        "CookieYes script needs a matching nonce or integrity hashes with strict-dynamic"
+    )
 cookieyes_connection_sources = {"https://cdn-cookieyes.com", "https://*.cookieyes.com"}
 assert cookieyes_connection_sources <= csp_directives.get("connect-src", set()), "missing CookieYes connection sources"
 for directive in ["object-src 'none'", "frame-ancestors 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'self'", "connect-src 'self'", "upgrade-insecure-requests"]:
