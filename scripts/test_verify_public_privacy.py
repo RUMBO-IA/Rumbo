@@ -189,13 +189,32 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         metadata = {head: public, ancestor: public}
         with mock.patch.object(gate.subprocess, "check_output", side_effect=git_output):
             self.assertEqual(gate.commit_metadata_violations("HEAD", set()), [])
-            metadata[ancestor] = "\x00".join(
+            private = "\x00".join(
                 ("Private Author Name", email, "Private Committer Name", email)
             )
-            self.assertEqual(
-                gate.commit_metadata_violations("HEAD", set()),
-                [f"git:commit:{ancestor}:author-name", f"git:commit:{ancestor}:committer-name"],
-            )
+            for dirty_commit in (head, ancestor):
+                with self.subTest(dirty_commit=dirty_commit), mock.patch.dict(
+                    metadata, {dirty_commit: private}
+                ):
+                    self.assertEqual(
+                        gate.commit_metadata_violations("HEAD", set()),
+                        [f"git:commit:{dirty_commit}:{field}"
+                         for field in ("author-name", "committer-name")],
+                    )
+
+            with self.subTest("different violations in both commits"), mock.patch.dict(
+                metadata,
+                {
+                    head: "\x00".join(("Private Author Name", email, gate.PUBLIC_NAME, email)),
+                    ancestor: "\x00".join(
+                        (gate.PUBLIC_NAME, email, "Private Committer Name", email)
+                    ),
+                },
+            ):
+                self.assertCountEqual(
+                    gate.commit_metadata_violations("HEAD", set()),
+                    [f"git:commit:{head}:author-name", f"git:commit:{ancestor}:committer-name"],
+                )
 
     def test_metadata_scan_refs_include_selected_ref_and_all_public_refs(self):
         env = {
@@ -205,13 +224,24 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         with mock.patch.dict(gate.os.environ, env, clear=True):
             self.assertEqual(gate.metadata_scan_refs(), ["abc123", "--all"])
 
-    def test_metadata_scan_refs_default_to_selected_ref_only(self):
-        with mock.patch.dict(gate.os.environ, {"RUMBO_PRIVACY_COMMIT_SHA": "abc123"}, clear=True):
-            self.assertEqual(gate.metadata_scan_refs(), ["abc123"])
+    def test_metadata_scan_refs_use_selected_ref_only_when_all_refs_is_disabled(self):
+        for options in ({}, {"RUMBO_PRIVACY_SCAN_ALL_REFS": "0"}):
+            env = {"RUMBO_PRIVACY_COMMIT_SHA": "abc123", **options}
+            with self.subTest(options=options), mock.patch.dict(gate.os.environ, env, clear=True):
+                self.assertEqual(gate.metadata_scan_refs(), ["abc123"])
 
-    def test_ci_enables_repository_wide_metadata_scan(self):
+    def test_ci_enables_repository_wide_metadata_scan_only_on_main_pushes(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/privacy-gate.yml").read_text(encoding="utf-8")
-        self.assertIn("RUMBO_PRIVACY_SCAN_ALL_REFS", workflow)
+        # Check the workflow expression and its string outputs without a YAML dependency.
+        assignments = [
+            line.split(":", 1)[1].strip()
+            for line in workflow.splitlines()
+            if line.lstrip().startswith("RUMBO_PRIVACY_SCAN_ALL_REFS:")
+        ]
+        self.assertEqual(
+            [" ".join(expression.split()) for expression in assignments],
+            ["${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '1' || '0' }}"],
+        )
 
     def test_public_founder_display_is_first_name_only(self):
         self.assertEqual(gate.PUBLIC_NAME, "Sebasti\u00e1n")
