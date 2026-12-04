@@ -63,6 +63,12 @@ def _normalize(text: str) -> str:
     return re.sub(r"[^a-z0-9áéíóúüñ]+", " ", text).strip()
 
 
+def _contains_alias(text: str, alias: str) -> bool:
+    """Match a forbidden public name as a complete token, not inside a handle."""
+    pattern = rf"(?<!\\w){re.escape(alias)}(?!\\w)"
+    return re.search(pattern, text, flags=re.IGNORECASE) is not None
+
+
 def load_registry(root: pathlib.Path = ROOT) -> dict:
     path = root / REGISTRY_PATH
     if not path.is_file():
@@ -203,10 +209,10 @@ def _check_surface(
     if require_human_control and not HUMAN_CONTROL.search(text):
         errors.append(f"human-control positioning missing: {rel}")
     for alias in FORBIDDEN_ALIASES:
-        if alias.casefold() in low:
+        if _contains_alias(text, alias):
             errors.append(f"non-canonical public alias present in {rel}: {alias}")
     for denied in registry["non_canonical"]:
-        if denied.casefold() in low:
+        if _contains_alias(text, denied):
             errors.append(f"non-canonical brand present in {rel}: {denied}")
     for claim in FORBIDDEN_PUBLIC_CLAIMS:
         if _normalize(claim) in normalized:
