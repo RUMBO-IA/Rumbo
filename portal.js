@@ -3,6 +3,9 @@
 const SUPABASE_URL = "https://arsogtofweecxsvxuwxf.supabase.co";
 const SUPABASE_KEY = "sb_publishable__VDKOy7W68wCvlu1n-lOig_oBsUV7rk";
 const SESSION_KEY = 'rumbo_session_v1';
+let turnstileToken = null;
+window.rumboTurnstileVerified = (token) => { turnstileToken = token; };
+window.rumboTurnstileExpired = () => { turnstileToken = null; };
 
 function qs(selector) { return document.querySelector(selector); }
 function qsa(selector) { return Array.from(document.querySelectorAll(selector)); }
@@ -108,7 +111,7 @@ async function handleLogin(event) {
   try {
     const data = await authRequest('/token?grant_type=password', {
       method: 'POST',
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password, captcha_token: turnstileToken })
     });
     saveSession(data);
     showStatus('Authenticated. Redirecting…', 'success');
