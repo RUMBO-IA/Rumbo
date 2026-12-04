@@ -21,7 +21,7 @@ The public repository keeps consequential behavior behind explicit verification 
 
 ## Release posture
 
-This repository distinguishes the mutable Git `main` branch from production traffic. The current `main` head is intentionally not hardcoded here; GitHub is the source of truth for the branch head. The owner-authorized production binding for `rumbo.verso.fans` is application commit `6eeadb84b1dd57f17c4a46891770d2425e83c742` through Vercel deployment `dpl_961FH2Y7gDi6T2unCTvii6AASvnb`, as authorized by canonical registry issue #72 comment `6001040749`. Live provider effect remains subject to exact promotion and readback.
+This repository distinguishes the mutable Git `main` branch from production traffic. The current `main` head is intentionally not hardcoded here; GitHub is the source of truth for the branch head. The owner-authorized production binding for `rumbo.verso.fans` is application commit `d0cfd878f12070927aa7b0fb194f0b88b0114008` through Vercel deployment `dpl_4wzW1Q5VCwDinwqmt8Q4unFuL2gb`, as authorized by canonical registry issue #72 comment `7426579936`. Live provider effect remains subject to exact promotion and readback.
 
 Changes to `main` do not automatically promote production: Git deployments for `main` are disabled, and production promotion is explicit and subject to the Safe Merge Authority gates.
 
