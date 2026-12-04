@@ -11,7 +11,7 @@ Canonical registry issue #72 controls production promotion. The current owner au
 
 - Source branch: `fix/x-profile-link-minimal-20261204`
 - Application source SHA: `e4eb01402924e652f6cc28ae7f1082ab8ef3777f`
-- Source parent: current production application SHA `6eeadb84b1dd57f17c4a46891770d2425e83c742`
+- Source parent: current production application SHA the exact pre-transaction application SHA recorded in the prior canonical production lock and owner authority receipt #6001040749
 - Source delta: exactly one file (`index.html`), exactly one footer URL replacement
 - Current production link replaced: the old X footer destination
 - New X footer destination: `https://x.com/RumboIAx`
@@ -19,7 +19,7 @@ Canonical registry issue #72 controls production promotion. The current owner au
 - Deployment: `dpl_7funDDyLazekW8TZS6ppMMfqSJxd`
 - Deployment readback: `READY`, exact branch and exact SHA match
 - Canonical domain: `rumbo.verso.fans`
-- Pre-transaction deployment: `dpl_961FH2Y7gDi6T2unCTvii6AASvnb`
+- Pre-transaction deployment: the exact pre-transaction deployment recorded in the prior canonical production lock and owner authority receipt #6001040749
 
 The minimal commit has been intentionally based on the existing production revision, not on the newer main application tree. The resulting artifact does not introduce Trust Center pages, a revised privacy notice, or a new external demo CTA. The source commit remains reachable from the repository through its versioned release branch; the production-surface-watch workflow fetches full history and all branch refs so the exact source can be inspected by SHA.
 
@@ -42,10 +42,10 @@ The post-promotion verification must include:
 ## Rollback and lock reconciliation
 
 If alias, deployment metadata, HTTP status, or public surface readback fails:
-1. restore the exact pre-transaction deployment `dpl_961FH2Y7gDi6T2unCTvii6AASvnb` first;
+1. restore the exact pre-transaction deployment the exact pre-transaction deployment recorded in the prior canonical production lock and owner authority receipt #6001040749 first;
 2. verify the canonical domain is again serving the prior deployment and its prior X link;
 3. post a rollback event to issue #72 with the observed alias, deployment ID, and timestamps;
-4. open a normal protected-main PR restoring `production_lock_v1.json` to application SHA `6eeadb84b1dd57f17c4a46891770d2425e83c742`, deployment `dpl_961FH2Y7gDi6T2unCTvii6AASvnb`, and previous owner authority receipt #6001040749;
+4. open a normal protected-main PR restoring `production_lock_v1.json` to application SHA the exact pre-transaction application SHA recorded in the prior canonical production lock and owner authority receipt #6001040749, deployment the exact pre-transaction deployment recorded in the prior canonical production lock and owner authority receipt #6001040749, and previous owner authority receipt #6001040749;
 5. merge only after the standard gates and independent approval;
 6. rerun the live production-lock verifier and public production-surface verifier.
 
