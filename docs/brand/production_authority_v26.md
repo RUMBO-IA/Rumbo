@@ -23,7 +23,7 @@ The minimal release is deliberately based on the currently served application in
 
 ## Authorized effect
 
-After this lock is merged into protected `main`, all required exact-head gates pass, and an independent reviewer approves the change, promote only the READY deployment above to `rumbo.verso.fans`. Do not rebuild as a substitute for exact deployment promotion.
+After this lock is merged into protected `main`, all required exact-head gates pass, and a reviewer who is not the author approves the change, promote only the READY deployment above to `rumbo.verso.fans`. Do not rebuild as a substitute for exact deployment promotion.
 
 The only authorized public application delta is the footer X URL. No other application content, route, product behavior, external link, provider, commercial state, or social publication is authorized.
 
@@ -44,7 +44,7 @@ If alias, deployment metadata, HTTP status, or public-surface readback fails:
 2. verify the canonical domain is again serving the pre-transaction application;
 3. post a rollback event to issue #72 with the observed alias, deployment ID, and timestamps;
 4. open a normal protected-main PR restoring `production_lock_v1.json` to the complete pre-transaction application SHA, deployment ID, and owner-authorization reference taken together from that same merge-base lock snapshot and its linked owner receipt;
-5. merge only after the standard required checks and an independent approval;
+5. merge only after the standard required checks and approval by a reviewer who is not the author;
 6. rerun the live production-lock verifier and public production-surface verifier.
 
 Immediately after alias rollback and until lock reconciliation merges, the live-lock verifier is expected to report `FAIL_CLOSED`. This is an explicit recovery state, not a reason to bypass verification. Rollback is not reconciled until both the live alias and the production lock match the same pre-transaction authority snapshot.
@@ -55,7 +55,7 @@ Immediately after alias rollback and until lock reconciliation merges, the live-
 - Minimal source commit and single-file diff: PASS
 - Exact Vercel deployment state: READY
 - Production lock updated in PR #410: PENDING
-- Protected-main independent review: PENDING
+- Protected-main non-author review: PENDING
 - Production alias promotion: PENDING
 - Full post-promotion public readback: PENDING
 
