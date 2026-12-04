@@ -25,7 +25,7 @@ Historical distribution and publication-observation records retain the account i
 
 ## Production website boundary
 
-The public website source now links to `https://x.com/RumboIAx`. Production promotion is separately controlled by issue #72 and `docs/brand/production_lock_v1.json`; the exact current authority and rollback are documented in `docs/brand/PRODUCTION_AUTHORITY_V26.md`.
+The currently authorized production artifact is the minimal footer-only release recorded in `docs/brand/production_lock_v1.json`. Its exact source, effect, rollback and lock-reconciliation procedure are documented in `docs/brand/production_authority_v26.md` and [owner receipt #7426897032](https://github.com/RUMBO-IA/Rumbo/issues/72#issuecomment-7426897032).
 
 ## Safety / spend
 
