@@ -5,51 +5,49 @@ Status: OWNER_AUTHORIZED_MINIMAL_X_FOOTER_RELEASE_PENDING_PROMOTION
 
 ## Authority decision
 
-Canonical registry issue #72 controls production promotion. The current owner authorization is [#72 comment 7426897032](https://github.com/RUMBO-IA/Rumbo/issues/72#issuecomment-7426897032), which supersedes the earlier artifact pointer in comment #7426579936.
+Canonical registry issue #72 controls production promotion. The current owner authorization is [#72 comment 7426897032](https://github.com/RUMBO-IA/Rumbo/issues/72#issuecomment-7426897032). It supersedes the broader artifact pointer recorded by the earlier migration authorization.
 
 ## Exact source and deployment
 
 - Source branch: `fix/x-profile-link-minimal-20261204`
 - Application source SHA: `e4eb01402924e652f6cc28ae7f1082ab8ef3777f`
-- Source parent: current production application SHA the exact pre-transaction application SHA recorded in the prior canonical production lock and owner authority receipt #6001040749
-- Source delta: exactly one file (`index.html`), exactly one footer URL replacement
-- Current production link replaced: the old X footer destination
+- Source parent: the exact application revision serving production when the minimal release branch was created; this is the first parent of the pinned release commit in Git ancestry
+- Source delta: one file (`index.html`) and one footer URL replacement only
 - New X footer destination: `https://x.com/RumboIAx`
 - Vercel project: `rumbo-ia-publica`
 - Deployment: `dpl_7funDDyLazekW8TZS6ppMMfqSJxd`
 - Deployment readback: `READY`, exact branch and exact SHA match
 - Canonical domain: `rumbo.verso.fans`
-- Pre-transaction deployment: the exact pre-transaction deployment recorded in the prior canonical production lock and owner authority receipt #6001040749
 
-The minimal commit has been intentionally based on the existing production revision, not on the newer main application tree. The resulting artifact does not introduce Trust Center pages, a revised privacy notice, or a new external demo CTA. The source commit remains reachable from the repository through its versioned release branch; the production-surface-watch workflow fetches full history and all branch refs so the exact source can be inspected by SHA.
+The minimal release is deliberately based on the currently served application instead of the newer main application tree. It introduces no new page, privacy notice, external demo CTA, route, product behavior, or unrelated public content. The release commit is kept on its versioned branch. The production surface watch uses a full-history checkout so it can inspect the exact application SHA.
 
 ## Authorized effect
 
-After this lock is merged into protected `main` and its required exact-head checks plus one independent review pass, promote only the READY deployment above to `rumbo.verso.fans`. Do not rebuild as a substitute for exact deployment promotion.
+After this lock is merged into protected `main`, all required exact-head gates pass, and an independent reviewer approves the change, promote only the READY deployment above to `rumbo.verso.fans`. Do not rebuild as a substitute for exact deployment promotion.
 
-The only public application delta authorized by this receipt is the footer X URL. No other application content, route, product behavior, external link, provider, commercial state, or social publication is authorized.
+The only authorized public application delta is the footer X URL. No other application content, route, product behavior, external link, provider, commercial state, or social publication is authorized.
 
 ## Readback
 
-The post-promotion verification must include:
-- Vercel alias points to the exact deployment ID
-- deployment target is `production` and state `READY`
+The post-promotion verification must confirm:
+- Vercel's canonical alias points to the exact deployment ID
+- deployment target is `production` and state is `READY`
 - deployment Git SHA equals the application SHA above
 - canonical domain returns HTTP 200 without redirects
-- full public production-surface watcher matches source bytes for the base HTML routes and same-origin stylesheets
-- exact X URL is present once in the home page and the prior URL is absent
+- the full production-surface watcher matches the authorized source bytes for the legacy base HTML routes and same-origin stylesheets
+- the home page contains the new X URL exactly once and contains no prior X destination
 
 ## Rollback and lock reconciliation
 
-If alias, deployment metadata, HTTP status, or public surface readback fails:
-1. restore the exact pre-transaction deployment the exact pre-transaction deployment recorded in the prior canonical production lock and owner authority receipt #6001040749 first;
-2. verify the canonical domain is again serving the prior deployment and its prior X link;
+If alias, deployment metadata, HTTP status, or public-surface readback fails:
+1. restore the exact pre-transaction deployment captured in the production lock at the merge base of this release PR;
+2. verify the canonical domain is again serving the pre-transaction application;
 3. post a rollback event to issue #72 with the observed alias, deployment ID, and timestamps;
-4. open a normal protected-main PR restoring `production_lock_v1.json` to application SHA the exact pre-transaction application SHA recorded in the prior canonical production lock and owner authority receipt #6001040749, deployment the exact pre-transaction deployment recorded in the prior canonical production lock and owner authority receipt #6001040749, and previous owner authority receipt #6001040749;
-5. merge only after the standard gates and independent approval;
+4. open a normal protected-main PR restoring `production_lock_v1.json` to the complete pre-transaction application SHA, deployment ID, and owner-authorization reference taken together from that same merge-base lock snapshot and its linked owner receipt;
+5. merge only after the standard required checks and an independent approval;
 6. rerun the live production-lock verifier and public production-surface verifier.
 
-Immediately after alias rollback and until the lock-reconciliation PR merges, the live-lock verifier is expected to report `FAIL_CLOSED`; this is an explicit recovery state, not a reason to bypass the verifier. The rollback is not considered reconciled until both the live alias and lock match the previous deployment.
+Immediately after alias rollback and until lock reconciliation merges, the live-lock verifier is expected to report `FAIL_CLOSED`. This is an explicit recovery state, not a reason to bypass verification. Rollback is not reconciled until both the live alias and the production lock match the same pre-transaction authority snapshot.
 
 ## Current status
 
