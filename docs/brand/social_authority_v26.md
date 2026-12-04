@@ -1,7 +1,7 @@
 # RUMBO IA Social Authority V26 — X profile migration
 
 Observed: 2026-12-04
-Status: X_PUBLIC_PROFILE_VERIFIED / PUBLISHING_CONNECTION_PENDING_REAUTH
+Status: X_PUBLIC_PROFILE_VERIFIED / UPLOAD_POST_X_CONNECTION_VERIFIED
 
 ## Current X profile readback
 
@@ -15,9 +15,8 @@ Status: X_PUBLIC_PROFILE_VERIFIED / PUBLISHING_CONNECTION_PENDING_REAUTH
 
 ## Publishing connection status
 
-Upload-Post profile `rumboia` still reads its X connection as the previously connected handle / legacy display name. The provider reports `reauth_required=false`, but that connection is not the current public X identity. It must not be used for new X publication until the user completes the account reconnection flow and a fresh provider readback confirms `@RumboIAx`.
+Upload-Post profile `rumboia` currently reads its connected X account as `RUMBO IA` / `RumboIAx`, with `reauth_required=false`. This matches the current public X profile. The connection is verified for account identity; no OAuth reconnection is required for this X migration. No post, reply, test post, profile mutation, deletion, or other social publication was executed as part of this readback.
 
-No post, reply, test post, profile mutation, deletion, or other social publication was executed during this migration.
 
 ## Historical evidence boundary
 
