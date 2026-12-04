@@ -83,6 +83,10 @@ async function currentUser(session = storedSession()) {
   }
 }
 
+function resetTurnstile() {
+  try { window.turnstile?.reset(); } catch {}
+}
+
 function acceptOAuthHash() {
   if (!location.hash) return false;
   const params = new URLSearchParams(location.hash.slice(1));
@@ -107,18 +111,22 @@ async function handleLogin(event) {
   event.preventDefault();
   const email = qs('#email').value.trim();
   const password = qs('#password').value;
-  if (!turnstileToken) { showStatus('Complete the security check before continuing.', 'error'); return; }
+  const captchaToken = turnstileToken;
+  if (!captchaToken) { showStatus('Complete the security check before continuing.', 'error'); return; }
+  turnstileToken = null;
   showStatus('Authenticating…');
   try {
     const data = await authRequest('/token?grant_type=password', {
       method: 'POST',
-      body: JSON.stringify({ email, password, captcha_token: turnstileToken })
+      body: JSON.stringify({ email, password, gotrue_meta_security: { captcha_token: captchaToken } })
     });
     saveSession(data);
     showStatus('Authenticated. Redirecting…', 'success');
     location.href = 'dashboard.html';
   } catch (error) {
     showStatus(error.message, 'error');
+  } finally {
+    resetTurnstile();
   }
 }
 
@@ -129,13 +137,15 @@ async function handleSignup() {
     showStatus('Use a valid email and a password of at least 8 characters.', 'error');
     return;
   }
-  if (!turnstileToken) { showStatus('Complete the security check before continuing.', 'error'); return; }
+  const captchaToken = turnstileToken;
+  if (!captchaToken) { showStatus('Complete the security check before continuing.', 'error'); return; }
+  turnstileToken = null;
   showStatus('Creating account…');
   try {
     const redirectTo = new URL('login.html', location.href).href;
     const data = await authRequest(`/signup?redirect_to=${encodeURIComponent(redirectTo)}`, {
       method: 'POST',
-      body: JSON.stringify({ email, password, captcha_token: turnstileToken })
+      body: JSON.stringify({ email, password, gotrue_meta_security: { captcha_token: captchaToken } })
     });
     if (data.access_token) {
       saveSession(data);
@@ -146,6 +156,8 @@ async function handleSignup() {
     }
   } catch (error) {
     showStatus(error.message, 'error');
+  } finally {
+    resetTurnstile();
   }
 }
 
