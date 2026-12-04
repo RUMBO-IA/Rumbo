@@ -24,6 +24,11 @@ APPROVED_PUBLIC_TEXT_EMAILS = APPROVED_COMMITTER_EMAILS
 # but GitHub rewrote the resulting committer identity during PR #180 integration.
 # This does not authorize the same values on any other commit or in file content.
 LEGACY_METADATA_EXCEPTIONS = {
+    # PR #386 mainline quarantine commit itself was server-rebased by GitHub;
+    # keep its already-public committer display-name exception exact-SHA/field only.
+    "b8ea610b9dceacb42648c5636696b53caddb1131": frozenset(
+        {"committer-name"}
+    ),
     "7734270af5e1928215838fb0f0aee940599d43e4": frozenset(
         {"committer-name", "committer-email"}
     ),
