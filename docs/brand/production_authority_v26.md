@@ -24,7 +24,7 @@ The minimal release is deliberately based on the currently served application in
 
 ## Promotion gate — mandatory live ownership check
 
-Advancing `main` does not authorize a domain change by itself. After this lock is merged to protected `main`, the independent review is recorded, and the required exact-head checks pass, the operator must run this command immediately before promotion:
+Advancing `main` does not authorize a domain change by itself. After this lock is merged to protected `main`, the required protected-branch approval is recorded, and the required exact-head checks pass, the operator must run this command immediately before promotion:
 
 ```powershell
 py -3 scripts/verify_live_production_lock.py --check-pre-promotion --scope rumbo-ia --team-id team_B8CYe4o9EUijnkiUnO8T0F8A
@@ -66,7 +66,7 @@ If rollback ownership passes and the public readback requires restoration:
 2. verify the canonical domain is again serving that baseline;
 3. post a rollback event to issue #72 with the preflight receipt, observed alias, deployment ID, timestamps, and reason;
 4. open a normal protected-main PR restoring the complete pre-transaction lock snapshot, including its baseline application SHA, deployment ID and owner-authorization reference;
-5. merge only after the standard required checks and independent review;
+5. merge only after the standard required checks and protected-branch approval;
 6. rerun the live production-lock verifier and public production-surface verifier.
 
 Immediately after alias rollback and until lock reconciliation merges, the live-lock verifier is expected to report `FAIL_CLOSED`. This is an explicit recovery state, not a reason to bypass verification. Rollback is not reconciled until both the live alias and the production lock match the same pre-transaction authority snapshot.
@@ -79,7 +79,7 @@ Immediately after alias rollback and until lock reconciliation merges, the live-
 - Exact Vercel release deployment state: READY
 - Live pre-promotion ownership check: MUST RUN IMMEDIATELY BEFORE ACTION
 - Production lock updated in PR #410: PENDING
-- Protected-main independent review: PENDING
+- Protected-main approval gate: PENDING
 - Production alias promotion: PENDING
 - Full post-promotion public readback: PENDING
 
