@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "registry_issue": "RUMBO-IA/Rumbo#72",
-  "owner_authorization_comment_id": 7426579936,
-  "application_sha": "d0cfd878f12070927aa7b0fb194f0b88b0114008",
-  "deployment_id": "dpl_4wzW1Q5VCwDinwqmt8Q4unFuL2gb",
+  "owner_authorization_comment_id": 7426897032,
+  "application_sha": "e4eb01402924e652f6cc28ae7f1082ab8ef3777f",
+  "deployment_id": "dpl_7funDDyLazekW8TZS6ppMMfqSJxd",
   "domain": "rumbo.verso.fans",
   "status": "AUTHORIZED",
   "invariant": "MAIN_ADVANCE != PRODUCTION_AUTHORITY"
