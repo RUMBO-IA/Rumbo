@@ -133,10 +133,40 @@ def _current_x_identity(root: pathlib.Path) -> str | None:
         binding = _load_json(root, CURRENT_PROFILE_BINDING)
     except (OSError, ValueError, json.JSONDecodeError):
         return None
-    handle = binding.get("public_handle")
-    if handle != "RumboIAx" or binding.get("account_identity") != "handle:RumboIAx":
+    if not isinstance(binding, dict):
         return None
-    return f"handle:{handle}"
+    readback = binding.get("readback")
+    if not isinstance(readback, dict):
+        return None
+    try:
+        observed_at = readback.get("observed_at")
+        parsed = datetime.fromisoformat(observed_at.replace("Z", "+00:00")) if isinstance(observed_at, str) else None
+        timezone_aware = parsed is not None and parsed.tzinfo is not None
+    except ValueError:
+        timezone_aware = False
+    required_binding = {
+        "schema_version": 1,
+        "channel": "X",
+        "public_handle": "RumboIAx",
+        "account_identity": "handle:RumboIAx",
+        "profile_url": "https://x.com/RumboIAx",
+        "state": "VERIFIED",
+        "scope": "current_public_profile_navigation_and_future_publication_binding",
+        "historical_distribution_ref": DISTRIBUTION_LOCK.as_posix(),
+        "historical_observations_immutable": True,
+        "invariant": "CURRENT_X_BINDING_DOES_NOT_REWRITE_HISTORICAL_PUBLICATION_EVIDENCE",
+    }
+    required_readback = {
+        "status": "PASS",
+        "source": "authenticated_browser_profile_readback",
+        "visible_profile_handle": "@RumboIAx",
+        "visible_profile_name": "RUMBO IA",
+    }
+    if any(binding.get(key) != value for key, value in required_binding.items()):
+        return None
+    if not timezone_aware or any(readback.get(key) != value for key, value in required_readback.items()):
+        return None
+    return "handle:RumboIAx"
 
 
 def _expected_account_identity(root: pathlib.Path, distribution: dict, channel: str) -> str | None:

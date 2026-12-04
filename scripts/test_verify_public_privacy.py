@@ -217,6 +217,13 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         with mock.patch.dict(gate.os.environ, {"RUMBO_PRIVACY_COMMIT_SHA": "abc123"}, clear=True):
             self.assertEqual(gate.metadata_scan_refs(), ["abc123"])
 
+    def test_pr_gate_checks_out_candidate_head_and_scans_that_sha(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/privacy-gate.yml").read_text(encoding="utf-8")
+        candidate_ref = "${{ github.event.pull_request.head.sha || github.sha }}"
+        self.assertIn(f"ref: {candidate_ref}", workflow)
+        self.assertIn(f"RUMBO_PRIVACY_COMMIT_SHA: {candidate_ref}", workflow)
+        self.assertIn("fetch-depth: 0", workflow)
+
     def test_ci_enables_repository_wide_metadata_scan(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/privacy-gate.yml").read_text(encoding="utf-8")
         self.assertIn("RUMBO_PRIVACY_SCAN_ALL_REFS", workflow)

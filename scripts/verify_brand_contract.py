@@ -64,9 +64,13 @@ def _normalize(text: str) -> str:
 
 
 def _contains_alias(text: str, alias: str) -> bool:
-    """Match a forbidden public name as a complete token, not inside a handle."""
-    pattern = rf"(?<![A-Za-z0-9]){re.escape(alias)}(?![A-Za-z0-9])"
-    return re.search(pattern, text, flags=re.IGNORECASE) is not None
+    """Match a forbidden public name without matching it inside an X handle."""
+    token_pattern = rf"(?<![A-Za-z0-9@_]){re.escape(alias)}(?![A-Za-z0-9_])"
+    markdown_underscore_pattern = rf"(?<![A-Za-z0-9@])_+{re.escape(alias)}_+(?![A-Za-z0-9_])"
+    return (
+        re.search(token_pattern, text, flags=re.IGNORECASE) is not None
+        or re.search(markdown_underscore_pattern, text, flags=re.IGNORECASE) is not None
+    )
 
 
 def load_registry(root: pathlib.Path = ROOT) -> dict:

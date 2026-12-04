@@ -9,3 +9,11 @@
 
 PUBLIC_LINK_CANONICAL=https://x.com/RumboIAx
 OLD_PUBLIC_LINK_RETIRED_FROM_CURRENT_SURFACES=true
+
+## Vercel deployment boundary — 2026-12-04
+
+- Project: `rumbo-ia-publica` (`prj_ja64KXsOwlIqUawUyBe8VYu4Gc2i`).
+- Preview deployments: enabled for isolated PR previews; SSO protection remains enabled for previews.
+- Git-provider automatic deployment creation remains disabled; `vercel.json` keeps the production branch `main` disabled pending the controlled promotion gate.
+- No production deployment was promoted and no custom-domain alias was reassigned during this migration.
+- `rumbo.verso.fans` remains attached and verified, but its served HTML still needs production readback after an authorized promotion.
