@@ -90,36 +90,54 @@ scripts = parser.scripts
 assert len(scripts) == 1, f"expected one inline script, got {len(scripts)}"
 script_hash = base64.b64encode(hashlib.sha256(scripts[0].encode()).digest()).decode()
 csp = headers.get("Content-Security-Policy", "")
-csp_directives = {}
-seen_directives = set()
-for part in csp.split(";"):
-    tokens = part.split()
-    if tokens:
-        name = tokens[0].lower()
-        if name in seen_directives:
-            raise SystemExit(f"duplicate CSP directive: {name}")
-        seen_directives.add(name)
-        csp_directives[name] = set(tokens[1:])
+if not csp.isascii():
+    raise SystemExit("Content-Security-Policy must contain only ASCII characters")
 
-script_sources = csp_directives.get("script-src", set())
-# script-src-elem takes precedence over script-src for script elements.
-script_element_sources = csp_directives.get("script-src-elem", script_sources)
-assert f"'sha256-{script_hash}'" in script_element_sources, "missing inline script hash in effective script sources"
-assert "script-src 'self'" in csp and "'unsafe-inline'" not in csp.split("style-src")[0]
-assert "script-src-attr 'none'" in csp
+policies = []
+for policy in csp.split(","):
+    csp_directives = {}
+    for part in policy.split(";"):
+        # CSP whitespace is space, tab, line feed, form feed, or carriage return.
+        tokens = re.findall(r"[^ \t\n\f\r]+", part)
+        if tokens:
+            # CSP directive names are case insensitive, and the first occurrence wins within each policy.
+            csp_directives.setdefault(tokens[0].lower(), set(tokens[1:]))
+    policies.append(csp_directives)
 
 COOKIEYES_SCRIPT = "https://cdn-cookieyes.com/client_data/7b543bb9f5d3733c1f7e966ca7392b40/script.js"
 cookieyes_scripts = [attrs for attrs in parser.external_scripts if attrs["src"] == COOKIEYES_SCRIPT]
 assert cookieyes_scripts, "missing CookieYes script element"
-assert {"https://cdn-cookieyes.com"} <= script_element_sources, "missing CookieYes script source"
-if any(source.lower() == "'strict-dynamic'" for source in script_element_sources):
-    assert all(has_cookieyes_authorization(attrs, script_element_sources) for attrs in cookieyes_scripts), (
-        "CookieYes script needs a matching nonce or integrity hashes with strict-dynamic"
-    )
 cookieyes_connection_sources = {"https://cdn-cookieyes.com", "https://*.cookieyes.com"}
-assert cookieyes_connection_sources <= csp_directives.get("connect-src", set()), "missing CookieYes connection sources"
-for directive in ["object-src 'none'", "frame-ancestors 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'self'", "connect-src 'self'", "upgrade-insecure-requests"]:
-    assert directive in csp, directive
+
+# Every enforced policy must allow the scripts and connections. A missing
+# directive falls back within that policy only; no fallback means no restriction.
+for policy in policies:
+    script_sources = policy.get("script-src", policy.get("default-src"))
+    script_element_sources = policy.get("script-src-elem", script_sources)
+    for sources in (script_sources, script_element_sources):
+        if sources is not None:
+            assert all(source.lower() != "'unsafe-inline'" for source in sources), "unexpected 'unsafe-inline'"
+    if script_element_sources is not None:
+        assert f"'sha256-{script_hash}'" in script_element_sources, "missing inline script hash in effective script sources"
+        assert {"https://cdn-cookieyes.com"} <= script_element_sources, "missing CookieYes script source"
+        if any(source.lower() == "'strict-dynamic'" for source in script_element_sources):
+            assert all(has_cookieyes_authorization(attrs, script_element_sources) for attrs in cookieyes_scripts), (
+                "CookieYes script needs a matching nonce or integrity hashes with strict-dynamic"
+            )
+
+    connection_sources = policy.get("connect-src", policy.get("default-src"))
+    if connection_sources is not None:
+        assert "'self'" in connection_sources, "missing 'self' in effective connection sources"
+        assert cookieyes_connection_sources <= connection_sources, "missing CookieYes connection sources"
+    if "form-action" in policy:
+        assert "'self'" in policy["form-action"], "form-action"
+
+# One enforcing policy is enough to impose each required restriction.
+assert any("'self'" in policy.get("script-src", set()) for policy in policies), "missing 'self' in script-src"
+for directive in ("script-src-attr", "object-src", "frame-ancestors", "frame-src", "base-uri"):
+    assert any(policy.get(directive) == {"'none'"} for policy in policies), directive
+for directive in ("form-action", "connect-src", "upgrade-insecure-requests"):
+    assert any(directive in policy for policy in policies), directive
 assert headers["X-Content-Type-Options"] == "nosniff"
 assert headers["X-Frame-Options"] == "DENY"
 assert headers["Permissions-Policy"] == "camera=(), microphone=(), geolocation=()"
