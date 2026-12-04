@@ -93,8 +93,8 @@ def attach_valid_publication_receipt(root: pathlib.Path, item: dict, *, content_
                 "account_identity": ("company:145014017:rumbo-ia" if channel == "LinkedIn" else "handle:RumboIAx"),
                 "remote_url": (f"https://www.linkedin.com/feed/update/{item['id']}" if channel == "LinkedIn" else f"https://x.com/RumboIAx/status/{item['id']}"),
                 "remote_id": f"remote-{channel.lower()}-{item['id']}",
-                "published_at": "2026-09-12T20:00:00Z",
-                "readback_at": "2026-09-12T20:01:00Z",
+                "published_at": "2026-12-04T21:00:00Z",
+                "readback_at": "2026-12-04T21:01:00Z",
                 "readback_status": readback_status,
                 "account_binding_ref": ("docs/brand/current_social_profile_binding_v1.json" if channel == "X" else "docs/brand/distribution_lock_v1.json"),
             } for channel in selected
@@ -449,9 +449,53 @@ class ContentContractTests(unittest.TestCase):
             self.assertEqual(x_pub["account_identity"], "handle:RumboIAx")
             self.assertEqual(x_pub["account_binding_ref"], "docs/brand/current_social_profile_binding_v1.json")
             self.assertIn("https://x.com/RumboIAx/", x_pub["remote_url"])
+            save_registry(root, data)
             historical = json.loads((root / "docs/brand/distribution_lock_v1.json").read_text(encoding="utf-8"))
             self.assertEqual(historical["channels"]["x"]["public_handle"], "RumboAGI")
             self.assertEqual(content.verify(root), [])
+
+    def test_historical_lock_bound_x_receipt_remains_valid(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_root(td)
+            data = load_registry(root)
+            item = data["items"][0]
+            item["publication_state"] = "PUBLISHED"
+            attach_valid_approval_receipt(root, item)
+            attach_valid_publication_receipt(root, item)
+            historical = json.loads((root / "docs/brand/distribution_lock_v1.json").read_text(encoding="utf-8"))
+            old_handle = historical["channels"]["x"]["public_handle"]
+            receipt_path = root / item["publication_receipt"]
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            x_pub = next(pub for pub in receipt["publications"] if pub["channel"] == "X")
+            x_pub["account_identity"] = f"handle:{old_handle}"
+            x_pub["remote_url"] = f"https://x.com/{old_handle}/status/{item['id']}"
+            x_pub["account_binding_ref"] = "docs/brand/distribution_lock_v1.json"
+            x_pub["published_at"] = "2026-09-12T20:00:00Z"
+            x_pub["readback_at"] = "2026-09-12T20:01:00Z"
+            receipt_path.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+            save_registry(root, data)
+            self.assertEqual(content.verify(root), [])
+
+    def test_historical_x_identity_cannot_be_used_after_cutover(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_root(td)
+            data = load_registry(root)
+            item = data["items"][0]
+            item["publication_state"] = "PUBLISHED"
+            attach_valid_approval_receipt(root, item)
+            attach_valid_publication_receipt(root, item)
+            historical = json.loads((root / "docs/brand/distribution_lock_v1.json").read_text(encoding="utf-8"))
+            old_handle = historical["channels"]["x"]["public_handle"]
+            receipt_path = root / item["publication_receipt"]
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            x_pub = next(pub for pub in receipt["publications"] if pub["channel"] == "X")
+            x_pub["account_identity"] = f"handle:{old_handle}"
+            x_pub["remote_url"] = f"https://x.com/{old_handle}/status/{item['id']}"
+            x_pub["account_binding_ref"] = "docs/brand/distribution_lock_v1.json"
+            receipt_path.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+            save_registry(root, data)
+            errors = content.verify(root)
+            self.assertTrue(any("account_identity mismatch for X" in error for error in errors), errors)
 
     def test_published_rejects_account_identity_mismatch(self):
         with tempfile.TemporaryDirectory() as td:
