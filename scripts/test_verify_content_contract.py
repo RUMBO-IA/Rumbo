@@ -418,6 +418,24 @@ class ContentContractTests(unittest.TestCase):
             save_registry(root, data)
             self.assertTrue(any("distribution_lock_sha256 mismatch" in e for e in content.verify(root)))
 
+    def test_current_x_identity_requires_verified_readback(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_root(td)
+            binding_path = root / "docs/brand/current_social_profile_binding_v1.json"
+            binding = json.loads(binding_path.read_text(encoding="utf-8"))
+            binding["readback"]["status"] = "FAIL"
+            binding_path.write_text(json.dumps(binding, indent=2), encoding="utf-8")
+            self.assertIsNone(content._current_x_identity(root))
+
+    def test_current_x_identity_rejects_incomplete_readback(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_root(td)
+            binding_path = root / "docs/brand/current_social_profile_binding_v1.json"
+            binding = json.loads(binding_path.read_text(encoding="utf-8"))
+            binding["readback"].pop("visible_profile_name")
+            binding_path.write_text(json.dumps(binding, indent=2), encoding="utf-8")
+            self.assertIsNone(content._current_x_identity(root))
+
     def test_new_x_publication_uses_current_profile_binding_not_historical_lock(self):
         with tempfile.TemporaryDirectory() as td:
             root = make_root(td)

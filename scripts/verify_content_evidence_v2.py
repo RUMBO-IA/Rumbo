@@ -217,6 +217,10 @@ def _current_profile_binding_errors(root: pathlib.Path) -> list[str]:
         binding = _load(root, CURRENT_PROFILE_BINDING)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         return [f"current X profile binding invalid: {exc}"]
+    if not isinstance(schema, dict):
+        return ["current X profile binding schema must be a JSON object"]
+    if not isinstance(binding, dict):
+        return ["current X profile binding must be a JSON object"]
     if schema.get("properties", {}).get("schema_version", {}).get("const") != 1:
         errors.append("current X profile binding schema version invalid")
     expected = {

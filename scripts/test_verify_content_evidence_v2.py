@@ -80,6 +80,20 @@ class ContentEvidenceV2Tests(unittest.TestCase):
             root = make_root(td)
             self.assertEqual(evidence.verify(root), [])
 
+    def test_current_profile_binding_rejects_non_object_json(self):
+        for filename in (
+            "current_social_profile_binding_v1.json",
+            "current_social_profile_binding_schema_v1.json",
+        ):
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as td:
+                root = make_root(td)
+                (root / "docs/brand" / filename).write_text("[]", encoding="utf-8")
+                errors = evidence.verify(root)
+                self.assertTrue(
+                    any("must be a JSON object" in error for error in errors),
+                    errors,
+                )
+
     def test_current_profile_binding_rejects_old_handle(self):
         with tempfile.TemporaryDirectory() as td:
             root = make_root(td)

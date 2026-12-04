@@ -71,6 +71,14 @@ def make_surface(root: pathlib.Path, index: str = BASE_INDEX, readme: str = BASE
 
 
 class BrandContractTests(unittest.TestCase):
+    def test_alias_matcher_distinguishes_markdown_emphasis_from_x_handle_underscores(self):
+        self.assertFalse(brand._contains_alias("https://x.com/RumboIA_news", "RumboIA"))
+        self.assertFalse(brand._contains_alias("@RumboIA_news", "RumboIA"))
+        self.assertFalse(brand._contains_alias("@RumboIAx", "RumboIA"))
+        self.assertTrue(brand._contains_alias("_RumboIA_", "RumboIA"))
+        self.assertTrue(brand._contains_alias("__RumboIA__", "RumboIA"))
+        self.assertTrue(brand._contains_alias("*RumboIA*", "RumboIA"))
+
     def test_openai_support_is_required(self):
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td); make_surface(root)
