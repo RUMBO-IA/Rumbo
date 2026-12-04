@@ -16,6 +16,7 @@ except ImportError:  # direct execution: python scripts/verify_content_contract.
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REGISTRY = pathlib.Path("docs/brand/content_registry_v2.json")
 DISTRIBUTION_LOCK = pathlib.Path("docs/brand/distribution_lock_v1.json")
+CURRENT_PROFILE_BINDING = pathlib.Path("docs/brand/current_social_profile_binding_v1.json")
 CANON = pathlib.Path("docs/brand/CONTENT_CANON_V2.md")
 CHANNEL_MATRIX = pathlib.Path("docs/brand/CHANNEL_MATRIX_V1.md")
 APPROVAL_SCHEMA = pathlib.Path("docs/brand/CONTENT_APPROVAL_RECEIPT_SCHEMA_V1.json")
@@ -127,10 +128,21 @@ def _distribution_lock_sha256(root: pathlib.Path) -> str:
     return hashlib.sha256(canonical).hexdigest()
 
 
-def _expected_account_identity(distribution: dict, channel: str) -> str | None:
+def _current_x_identity(root: pathlib.Path) -> str | None:
+    try:
+        binding = _load_json(root, CURRENT_PROFILE_BINDING)
+    except (OSError, ValueError, json.JSONDecodeError):
+        return None
+    handle = binding.get("public_handle")
+    if handle != "RumboIAx" or binding.get("account_identity") != "handle:RumboIAx":
+        return None
+    return f"handle:{handle}"
+
+
+def _expected_account_identity(root: pathlib.Path, distribution: dict, channel: str) -> str | None:
     states = distribution.get("channels", {})
     if channel == "X":
-        handle = states.get("x", {}).get("public_handle")
+        return _current_x_identity(root)
         return f"handle:{handle}" if isinstance(handle, str) and handle.strip() else None
     if channel == "LinkedIn":
         state = states.get("linkedin", {})
@@ -249,7 +261,7 @@ def _publication_receipt_errors(root: pathlib.Path, item: dict, item_id: str, co
 
         if channel not in channels:
             errors.append(f"{item_id}: publication channel not in target_channels: {channel}")
-        expected_identity = _expected_account_identity(distribution, channel)
+        expected_identity = _expected_account_identity(root, distribution, channel)
         if expected_identity is None:
             errors.append(f"{item_id}: publication account identity policy missing for channel: {channel}")
         elif pub.get("account_identity") != expected_identity:
@@ -271,7 +283,8 @@ def _publication_receipt_errors(root: pathlib.Path, item: dict, item_id: str, co
                     errors.append(f"{item_id}: publication X URL does not bind canonical handle")
         if not isinstance(pub.get("remote_id"), str) or not pub["remote_id"].strip():
             errors.append(f"{item_id}: publication remote_id required")
-        if pub.get("account_binding_ref") != DISTRIBUTION_LOCK.as_posix():
+        expected_binding_ref = CURRENT_PROFILE_BINDING.as_posix() if channel == "X" else DISTRIBUTION_LOCK.as_posix()
+        if pub.get("account_binding_ref") != expected_binding_ref:
             errors.append(f"{item_id}: publication account_binding_ref mismatch")
         if pub.get("readback_status") != REQUIRED_READBACK_STATUS:
             errors.append(f"{item_id}: publication readback_status must be PASS")

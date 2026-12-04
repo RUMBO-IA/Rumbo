@@ -286,6 +286,33 @@ class BrandContractTests(unittest.TestCase):
             make_surface(root, distribution_lock=good)
             self.assertEqual([], brand.verify(root))
 
+    def test_canonical_x_handle_is_not_rejected_as_a_rumboia_alias_substring(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            canonical_x = BASE_INDEX + '<a href="https://x.com/RumboIAx">@RumboIAx</a>'
+            make_surface(root, index=canonical_x)
+            errors = brand.verify(root)
+            self.assertFalse(
+                any("non-canonical public alias" in error for error in errors),
+                errors,
+            )
+
+    def test_markdown_emphasis_does_not_hide_standalone_rumboia_alias(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            make_surface(root, index=BASE_INDEX + "<p><em>RumboIA</em></p>")
+            self.assertTrue(
+                any("non-canonical public alias" in error for error in brand.verify(root))
+            )
+
+    def test_standalone_rumboia_alias_remains_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            make_surface(root, index=BASE_INDEX + "<p>RumboIA</p>")
+            self.assertTrue(
+                any("non-canonical public alias" in error for error in brand.verify(root))
+            )
+
     def test_required_palette_contains_brand_board_primary_colors(self):
         for color in ("#171918", "#f2efe7", "#e66a2c", "#54788a"):
             self.assertIn(color, brand.REQUIRED_PRIMARY_COLORS)

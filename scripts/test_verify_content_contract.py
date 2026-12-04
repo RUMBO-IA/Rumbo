@@ -16,7 +16,7 @@ def make_root(tmp: str) -> pathlib.Path:
     root = pathlib.Path(tmp)
     brand = root / "docs" / "brand"
     brand.mkdir(parents=True)
-    for name in ("content_registry_v2.json", "identity_registry_v1.json", "distribution_lock_v1.json", "CONTENT_CANON_V2.md", "CHANNEL_MATRIX_V1.md", "CONTENT_REVIEW_PACKET_V1.md", "CONTENT_APPROVAL_RECEIPT_SCHEMA_V1.json", "CONTENT_PUBLICATION_RECEIPT_SCHEMA_V1.json", "CONTENT_PUBLICATION_AUTHORIZATION_RECEIPT_SCHEMA_V1.json"):
+    for name in ("content_registry_v2.json", "identity_registry_v1.json", "distribution_lock_v1.json", "current_social_profile_binding_v1.json", "current_social_profile_binding_schema_v1.json", "CONTENT_CANON_V2.md", "CHANNEL_MATRIX_V1.md", "CONTENT_REVIEW_PACKET_V1.md", "CONTENT_APPROVAL_RECEIPT_SCHEMA_V1.json", "CONTENT_PUBLICATION_RECEIPT_SCHEMA_V1.json", "CONTENT_PUBLICATION_AUTHORIZATION_RECEIPT_SCHEMA_V1.json"):
         shutil.copy2(ROOT / "docs" / "brand" / name, brand / name)
     shutil.copytree(ROOT / "docs" / "brand" / "content_approval_receipts", brand / "content_approval_receipts", dirs_exist_ok=True)
     return root
@@ -90,13 +90,13 @@ def attach_valid_publication_receipt(root: pathlib.Path, item: dict, *, content_
         "publications": [
             {
                 "channel": channel,
-                "account_identity": ("company:145014017:rumbo-ia" if channel == "LinkedIn" else "handle:RumboAGI"),
-                "remote_url": (f"https://www.linkedin.com/feed/update/{item['id']}" if channel == "LinkedIn" else f"https://x.com/RumboAGI/status/{item['id']}"),
+                "account_identity": ("company:145014017:rumbo-ia" if channel == "LinkedIn" else "handle:RumboIAx"),
+                "remote_url": (f"https://www.linkedin.com/feed/update/{item['id']}" if channel == "LinkedIn" else f"https://x.com/RumboIAx/status/{item['id']}"),
                 "remote_id": f"remote-{channel.lower()}-{item['id']}",
                 "published_at": "2026-09-12T20:00:00Z",
                 "readback_at": "2026-09-12T20:01:00Z",
                 "readback_status": readback_status,
-                "account_binding_ref": "docs/brand/distribution_lock_v1.json",
+                "account_binding_ref": ("docs/brand/current_social_profile_binding_v1.json" if channel == "X" else "docs/brand/distribution_lock_v1.json"),
             } for channel in selected
         ],
         "publisher": "authenticated-human-operator",
@@ -417,6 +417,23 @@ class ContentContractTests(unittest.TestCase):
             receipt_path.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
             save_registry(root, data)
             self.assertTrue(any("distribution_lock_sha256 mismatch" in e for e in content.verify(root)))
+
+    def test_new_x_publication_uses_current_profile_binding_not_historical_lock(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_root(td)
+            data = load_registry(root)
+            item = data["items"][0]
+            item["publication_state"] = "PUBLISHED"
+            attach_valid_approval_receipt(root, item)
+            attach_valid_publication_receipt(root, item)
+            receipt = json.loads((root / item["publication_receipt"]).read_text(encoding="utf-8"))
+            x_pub = next(pub for pub in receipt["publications"] if pub["channel"] == "X")
+            self.assertEqual(x_pub["account_identity"], "handle:RumboIAx")
+            self.assertEqual(x_pub["account_binding_ref"], "docs/brand/current_social_profile_binding_v1.json")
+            self.assertIn("https://x.com/RumboIAx/", x_pub["remote_url"])
+            historical = json.loads((root / "docs/brand/distribution_lock_v1.json").read_text(encoding="utf-8"))
+            self.assertEqual(historical["channels"]["x"]["public_handle"], "RumboAGI")
+            self.assertEqual(content.verify(root), [])
 
     def test_published_rejects_account_identity_mismatch(self):
         with tempfile.TemporaryDirectory() as td:
