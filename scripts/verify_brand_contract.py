@@ -65,7 +65,7 @@ def _normalize(text: str) -> str:
 
 def _contains_alias(text: str, alias: str) -> bool:
     """Match a forbidden public name as a complete token, not inside a handle."""
-    pattern = rf"(?<!\\w){re.escape(alias)}(?!\\w)"
+    pattern = rf"(?<!\w){re.escape(alias)}(?!\w)"
     return re.search(pattern, text, flags=re.IGNORECASE) is not None
 
 
