@@ -33,6 +33,9 @@ PRODUCTION_LOCK = {
     "owner_authorization_comment_id": 5630078910,
     "application_sha": "34c625c65e047fdec06a5bef7064d2de6bed48ba",
     "deployment_id": "dpl_8KbqvsKuua22xK4EQYZmtF3KXmNK",
+    "source_branch": "fix/test-production-release",
+    "pre_transaction_deployment_id": "dpl_Previous123",
+    "pre_transaction_application_sha": "44c625c65e047fdec06a5bef7064d2de6bed48ba",
     "domain": "rumbo.verso.fans",
     "status": "AUTHORIZED",
     "invariant": "MAIN_ADVANCE != PRODUCTION_AUTHORITY",
@@ -268,6 +271,22 @@ class BrandContractTests(unittest.TestCase):
             root = pathlib.Path(td); bad = dict(PRODUCTION_LOCK); bad["registry_issue"] = "RUMBO-IA/Rumbo#999"
             make_surface(root, production_lock=bad)
             self.assertTrue(any("canonical registry" in e for e in brand.verify(root)))
+
+    def test_production_lock_requires_valid_pre_transaction_baseline(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            bad = dict(PRODUCTION_LOCK)
+            bad["pre_transaction_application_sha"] = "invalid"
+            make_surface(root, production_lock=bad)
+            self.assertTrue(any("pre_transaction_application_sha" in e for e in brand.verify(root)))
+
+    def test_production_lock_rejects_baseline_equal_to_release_target(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            bad = dict(PRODUCTION_LOCK)
+            bad["pre_transaction_deployment_id"] = bad["deployment_id"]
+            make_surface(root, production_lock=bad)
+            self.assertTrue(any("baseline must differ" in e for e in brand.verify(root)))
 
     def test_readme_production_binding_must_match_lock(self):
         with tempfile.TemporaryDirectory() as td:

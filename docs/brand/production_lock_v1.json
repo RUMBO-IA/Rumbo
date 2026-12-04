@@ -4,6 +4,9 @@
   "owner_authorization_comment_id": 7426897032,
   "application_sha": "e4eb01402924e652f6cc28ae7f1082ab8ef3777f",
   "deployment_id": "dpl_7funDDyLazekW8TZS6ppMMfqSJxd",
+  "source_branch": "fix/x-profile-link-minimal-20261204",
+  "pre_transaction_deployment_id": "dpl_961FH2Y7gDi6T2unCTvii6AASvnb",
+  "pre_transaction_application_sha": "6eeadb84b1dd57f17c4a46891770d2425e83c742",
   "domain": "rumbo.verso.fans",
   "status": "AUTHORIZED",
   "invariant": "MAIN_ADVANCE != PRODUCTION_AUTHORITY"
