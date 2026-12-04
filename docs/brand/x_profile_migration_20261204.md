@@ -17,3 +17,10 @@ OLD_PUBLIC_LINK_RETIRED_FROM_CURRENT_SURFACES=true
 - Git-provider automatic deployment creation remains disabled; `vercel.json` keeps the production branch `main` disabled pending the controlled promotion gate.
 - No production deployment was promoted and no custom-domain alias was reassigned during this migration.
 - `rumbo.verso.fans` remains attached and verified, but its served HTML still needs production readback after an authorized promotion.
+
+## Upload-Post provider readback — 2026-12-04
+
+- Profile: `rumboia`; network: X.
+- Provider readback: handle `RumboIAx`, display name `RUMBO IA`, `reauth_required=false`.
+- The current X connection was retained; a stale disconnect confirmation was cancelled after the provider readback showed the new handle.
+- No test post was published and posting queue settings were not changed.

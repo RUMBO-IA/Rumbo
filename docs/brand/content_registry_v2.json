@@ -196,6 +196,7 @@
     "observations_promote_state": false,
     "current_profile_binding_ref": "docs/brand/current_social_profile_binding_v1.json",
     "current_profile_binding_schema_ref": "docs/brand/current_social_profile_binding_schema_v1.json",
-    "observations_use_historical_distribution_binding": true
+    "observations_use_historical_distribution_binding": true,
+    "observations_use_current_profile_binding_after_cutover": true
   }
 }

@@ -124,6 +124,16 @@ def _decision_errors(root: pathlib.Path, registry: dict) -> list[str]:
 def _observation_errors(root: pathlib.Path, registry: dict, distribution: dict) -> list[str]:
     errors: list[str] = []
     ledger = _load(root, OBSERVATION_LEDGER)
+    try:
+        current_binding = _load(root, CURRENT_PROFILE_BINDING)
+    except (OSError, ValueError, json.JSONDecodeError):
+        current_binding = {}
+    current_readback = current_binding.get("readback", {}) if isinstance(current_binding, dict) else {}
+    current_identity = current_binding.get("account_identity") if isinstance(current_binding, dict) else None
+    try:
+        cutover_at = _dt(current_readback.get("observed_at")) if isinstance(current_readback, dict) else None
+    except ValueError:
+        cutover_at = None
     observations = ledger.get("observations")
     if ledger.get("schema_version") != 1 or not isinstance(observations, list):
         return ["publication observation ledger malformed"]
@@ -151,6 +161,12 @@ def _observation_errors(root: pathlib.Path, registry: dict, distribution: dict) 
         if not isinstance(copy, str) or obs.get("content_sha256") != _copy_sha(copy):
             errors.append(f"{item_id}/{channel}: content_sha256 mismatch")
         expected_identity = _expected_identity(distribution, channel)
+        expected_binding_ref = DISTRIBUTION_LOCK.as_posix()
+        current_profile_observation = False
+        if channel == "X" and current_identity is not None and obs.get("account_identity") == current_identity:
+            expected_identity = current_identity
+            expected_binding_ref = CURRENT_PROFILE_BINDING.as_posix()
+            current_profile_observation = True
         if expected_identity is None or obs.get("account_identity") != expected_identity:
             errors.append(f"{item_id}/{channel}: account_identity mismatch")
         if obs.get("provider") != "Upload-Post":
@@ -158,7 +174,7 @@ def _observation_errors(root: pathlib.Path, registry: dict, distribution: dict) 
         for key in ("provider_request_id", "provider_job_id"):
             if not isinstance(obs.get(key), str) or not obs[key].strip():
                 errors.append(f"{item_id}/{channel}: {key} required")
-        if obs.get("account_binding_ref") != DISTRIBUTION_LOCK.as_posix():
+        if obs.get("account_binding_ref") != expected_binding_ref:
             errors.append(f"{item_id}/{channel}: account_binding_ref mismatch")
         if obs.get("authority_chain_state") != AUTHORITY_CHAIN_STATE:
             errors.append(f"{item_id}/{channel}: authority_chain_state mismatch")
@@ -189,9 +205,19 @@ def _observation_errors(root: pathlib.Path, registry: dict, distribution: dict) 
             host = (urlparse(url).hostname or "").lower() if isinstance(url, str) else ""
             if host not in CHANNEL_HOSTS.get(channel, set()):
                 errors.append(f"{item_id}/{channel}: remote_url host mismatch")
+            if channel == "X" and record.get("record_role") == "ROOT" and expected_identity is not None:
+                path_parts = [part for part in urlparse(url).path.split("/") if part] if isinstance(url, str) else []
+                expected_handle = expected_identity.split(":", 1)[1]
+                if not path_parts or path_parts[0].lstrip("@").casefold() != expected_handle.casefold():
+                    errors.append(f"{item_id}/{channel}: root remote URL does not bind the selected account identity")
             try:
                 published_at = _dt(record.get("published_at"))
                 readback_at = _dt(record.get("readback_at"))
+                if channel == "X" and cutover_at is not None:
+                    if current_profile_observation and published_at < cutover_at:
+                        errors.append(f"{item_id}/{channel}: current profile observation predates profile cutover")
+                    if not current_profile_observation and published_at > cutover_at:
+                        errors.append(f"{item_id}/{channel}: historical profile observation postdates profile cutover")
                 if readback_at < published_at:
                     errors.append(f"{item_id}/{channel}: readback precedes publish")
             except ValueError:
@@ -277,6 +303,14 @@ def _schema_errors(root: pathlib.Path) -> list[str]:
         remote_record = defs.get("remote_record", {})
         if "record_role" not in set(remote_record.get("required", [])):
             errors.append("publication receipt V2 must require record_role")
+        observation_schema = _load(root, OBSERVATION_SCHEMA)
+        if not isinstance(observation_schema, dict):
+            errors.append("publication observation schema must be a JSON object")
+        else:
+            binding_refs = set(observation_schema.get("properties", {}).get("account_binding_ref", {}).get("enum", []))
+            required_binding_refs = {DISTRIBUTION_LOCK.as_posix(), CURRENT_PROFILE_BINDING.as_posix()}
+            if not required_binding_refs.issubset(binding_refs):
+                errors.append("publication observation schema must support historical and current X bindings")
     except (OSError, ValueError, json.JSONDecodeError):
         pass
     return errors
@@ -298,6 +332,7 @@ def verify(root: pathlib.Path = ROOT) -> list[str]:
             "observations_grant_authority": False,
             "observations_promote_state": False,
             "observations_use_historical_distribution_binding": True,
+            "observations_use_current_profile_binding_after_cutover": True,
         }
         if policy != expected_policy:
             errors.append("evidence_observation_policy must remain fail-closed")

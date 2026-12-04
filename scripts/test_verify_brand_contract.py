@@ -78,6 +78,9 @@ class BrandContractTests(unittest.TestCase):
         self.assertTrue(brand._contains_alias("_RumboIA_", "RumboIA"))
         self.assertTrue(brand._contains_alias("__RumboIA__", "RumboIA"))
         self.assertTrue(brand._contains_alias("*RumboIA*", "RumboIA"))
+        self.assertTrue(brand._contains_alias("**Rumbo**IA", "RumboIA"))
+        self.assertFalse(brand._contains_alias("**RumboIA**x", "RumboIA"))
+        self.assertFalse(brand._contains_alias("@Rumbo_IAx", "RumboIA"))
 
     def test_openai_support_is_required(self):
         with tempfile.TemporaryDirectory() as td:
