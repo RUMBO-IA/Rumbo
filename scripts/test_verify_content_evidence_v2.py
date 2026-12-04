@@ -11,6 +11,7 @@ from scripts import verify_content_evidence_v2 as evidence
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FILES = (
     "content_registry_v2.json", "distribution_lock_v1.json",
+    "current_social_profile_binding_v1.json", "current_social_profile_binding_schema_v1.json",
     "CONTENT_HUMAN_DECISION_OBSERVATION_SCHEMA_V1.json",
     "CONTENT_PUBLICATION_OBSERVATION_SCHEMA_V1.json",
     "CONTENT_PUBLICATION_RECEIPT_SCHEMA_V2.json",
@@ -73,6 +74,23 @@ class ContentEvidenceV2Tests(unittest.TestCase):
             data["observations"][0]["content_sha256"] = "0" * 64
             save(root, "content_publication_observations_v1.json", data)
             self.assertTrue(any("content_sha256 mismatch" in e for e in evidence.verify(root)))
+
+    def test_current_profile_binding_is_independent_of_historical_observations(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_root(td)
+            data = load(root, "content_publication_observations_v1.json")
+            self.assertTrue(all(o["account_identity"] == "handle:RumboAGI" for o in data["observations"] if o["channel"] == "X"))
+            self.assertEqual(evidence.verify(root), [])
+
+    def test_current_profile_binding_rejects_old_handle(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_root(td)
+            binding = load(root, "current_social_profile_binding_v1.json")
+            binding["public_handle"] = "RumboAGI"
+            binding["account_identity"] = "handle:RumboAGI"
+            binding["profile_url"] = "https://x.com/RumboAGI"
+            save(root, "current_social_profile_binding_v1.json", binding)
+            self.assertTrue(any("current X profile binding public_handle mismatch" in e for e in evidence.verify(root)))
 
     def test_observation_account_identity_must_match_distribution_lock(self):
         with tempfile.TemporaryDirectory() as td:

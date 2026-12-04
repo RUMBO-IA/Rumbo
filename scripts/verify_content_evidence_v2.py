@@ -11,6 +11,8 @@ from urllib.parse import urlparse
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REGISTRY = pathlib.Path("docs/brand/content_registry_v2.json")
 DISTRIBUTION_LOCK = pathlib.Path("docs/brand/distribution_lock_v1.json")
+CURRENT_PROFILE_BINDING = pathlib.Path("docs/brand/current_social_profile_binding_v1.json")
+CURRENT_PROFILE_BINDING_SCHEMA = pathlib.Path("docs/brand/current_social_profile_binding_schema_v1.json")
 DECISION_SCHEMA = pathlib.Path("docs/brand/CONTENT_HUMAN_DECISION_OBSERVATION_SCHEMA_V1.json")
 DECISION_LEDGER = pathlib.Path("docs/brand/content_human_decision_observations_v1.json")
 OBSERVATION_SCHEMA = pathlib.Path("docs/brand/CONTENT_PUBLICATION_OBSERVATION_SCHEMA_V1.json")
@@ -208,9 +210,52 @@ def _observation_errors(root: pathlib.Path, registry: dict, distribution: dict) 
     return errors
 
 
+def _current_profile_binding_errors(root: pathlib.Path) -> list[str]:
+    errors: list[str] = []
+    try:
+        schema = _load(root, CURRENT_PROFILE_BINDING_SCHEMA)
+        binding = _load(root, CURRENT_PROFILE_BINDING)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        return [f"current X profile binding invalid: {exc}"]
+    if schema.get("properties", {}).get("schema_version", {}).get("const") != 1:
+        errors.append("current X profile binding schema version invalid")
+    expected = {
+        "schema_version": 1,
+        "channel": "X",
+        "public_handle": "RumboIAx",
+        "account_identity": "handle:RumboIAx",
+        "profile_url": "https://x.com/RumboIAx",
+        "state": "VERIFIED",
+        "scope": "current_public_profile_navigation_and_future_publication_binding",
+        "historical_distribution_ref": DISTRIBUTION_LOCK.as_posix(),
+        "historical_observations_immutable": True,
+        "invariant": "CURRENT_X_BINDING_DOES_NOT_REWRITE_HISTORICAL_PUBLICATION_EVIDENCE",
+    }
+    for key, value in expected.items():
+        if binding.get(key) != value:
+            errors.append(f"current X profile binding {key} mismatch")
+    readback = binding.get("readback")
+    if not isinstance(readback, dict):
+        errors.append("current X profile binding readback required")
+    else:
+        for key, value in {
+            "status": "PASS",
+            "source": "authenticated_browser_profile_readback",
+            "visible_profile_handle": "@RumboIAx",
+            "visible_profile_name": "RUMBO IA",
+        }.items():
+            if readback.get(key) != value:
+                errors.append(f"current X profile readback {key} mismatch")
+        try:
+            _dt(readback.get("observed_at"))
+        except ValueError:
+            errors.append("current X profile readback observed_at must be timezone-aware")
+    return errors
+
+
 def _schema_errors(root: pathlib.Path) -> list[str]:
     errors: list[str] = []
-    for rel in (DECISION_SCHEMA, OBSERVATION_SCHEMA, PUBLICATION_V2_SCHEMA):
+    for rel in (CURRENT_PROFILE_BINDING_SCHEMA, DECISION_SCHEMA, OBSERVATION_SCHEMA, PUBLICATION_V2_SCHEMA):
         try:
             _load(root, rel)
         except (OSError, ValueError, json.JSONDecodeError) as exc:
@@ -244,11 +289,15 @@ def verify(root: pathlib.Path = ROOT) -> list[str]:
             "publication_observation_schema_ref": OBSERVATION_SCHEMA.as_posix(),
             "publication_observation_ledger_ref": OBSERVATION_LEDGER.as_posix(),
             "publication_receipt_v2_schema_ref": PUBLICATION_V2_SCHEMA.as_posix(),
+            "current_profile_binding_ref": CURRENT_PROFILE_BINDING.as_posix(),
+            "current_profile_binding_schema_ref": CURRENT_PROFILE_BINDING_SCHEMA.as_posix(),
             "observations_grant_authority": False,
             "observations_promote_state": False,
+            "observations_use_historical_distribution_binding": True,
         }
         if policy != expected_policy:
             errors.append("evidence_observation_policy must remain fail-closed")
+        errors.extend(_current_profile_binding_errors(root))
         distribution = _load(root, DISTRIBUTION_LOCK)
         if distribution.get("overall_status") != "PASS":
             errors.append("distribution lock must remain PASS")
