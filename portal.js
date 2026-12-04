@@ -107,6 +107,7 @@ async function handleLogin(event) {
   event.preventDefault();
   const email = qs('#email').value.trim();
   const password = qs('#password').value;
+  if (!turnstileToken) { showStatus('Complete the security check before continuing.', 'error'); return; }
   showStatus('Authenticating…');
   try {
     const data = await authRequest('/token?grant_type=password', {
@@ -128,12 +129,13 @@ async function handleSignup() {
     showStatus('Use a valid email and a password of at least 8 characters.', 'error');
     return;
   }
+  if (!turnstileToken) { showStatus('Complete the security check before continuing.', 'error'); return; }
   showStatus('Creating account…');
   try {
     const redirectTo = new URL('login.html', location.href).href;
     const data = await authRequest(`/signup?redirect_to=${encodeURIComponent(redirectTo)}`, {
       method: 'POST',
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password, captcha_token: turnstileToken })
     });
     if (data.access_token) {
       saveSession(data);
