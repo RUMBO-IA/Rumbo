@@ -24,6 +24,17 @@ APPROVED_PUBLIC_TEXT_EMAILS = APPROVED_COMMITTER_EMAILS
 # but GitHub rewrote the resulting committer identity during PR #180 integration.
 # This does not authorize the same values on any other commit or in file content.
 LEGACY_METADATA_EXCEPTIONS = {
+    # PR #408 integrated commits were authored with approved identity metadata;
+    # GitHub server integration rewrote only their committer display names.
+    # This quarantines these immutable SHAs and exactly one metadata field.
+    "86fa23151df4e15a8e23134302f6148c96f1d9c7": frozenset({"committer-name"}),
+    "b471356a132c277b71eca959b25e9347dcb62701": frozenset({"committer-name"}),
+    "d0cfd878f12070927aa7b0fb194f0b88b0114008": frozenset({"committer-name"}),
+    # PR #386 mainline quarantine commit itself was server-rebased by GitHub;
+    # keep its already-public committer display-name exception exact-SHA/field only.
+    "b8ea610b9dceacb42648c5636696b53caddb1131": frozenset(
+        {"committer-name"}
+    ),
     "7734270af5e1928215838fb0f0aee940599d43e4": frozenset(
         {"committer-name", "committer-email"}
     ),
@@ -101,10 +112,32 @@ LEGACY_METADATA_EXCEPTIONS = {
     "f9b002bf3900088233a3a8989709aa97d83e5482": frozenset(
         {"committer-name"}
     ),
-    # PR #389 tip: approved pre-merge; GitHub rebase rewrote committer-name only.
-    "b8ea610b9dceacb42648c5636696b53caddb1131": frozenset(
-        {"committer-name"}
-    ),
+    # Exact-SHA/field quarantine for already-public commits whose GitHub-mediated
+    # creation recorded the full founder display name rather than the approved
+    # GitHub login. The associated commit email/account was verified as approved.
+    # These entries do not add the display name to any global allowlist or
+    # authorize it on future commits.
+    "17e68b4bbfe3caaf62a5128c41f8ac664b2f23bd": frozenset({"committer-name"}),
+    "2aaa74d2b23f86478def2d7781b12da8676993a2": frozenset({"committer-name"}),
+    "2ff696c1c353264a70a476e0f8db4be4699a7cab": frozenset({"committer-name"}),
+    "3fbdae6ad6b227bef8b89f7592179ef902b8d309": frozenset({"committer-name"}),
+    "40472c56f26a1d39816232eec46d521f5c79f181": frozenset({"committer-name"}),
+    "5884fbd61f7dafb254a9c6c29e839dc8418ca078": frozenset({"committer-name"}),
+    "5ba8df0343477c0e926d9d274acc822bad1737fe": frozenset({"committer-name"}),
+    "6748aa643f3e110fa2d6862e6a415b82b31e9bb6": frozenset({"committer-name"}),
+    "71822ddeb35ee1270623732d64f3ea5ddd3071ca": frozenset({"committer-name"}),
+    "8c24a5cb3d728c35a63bc426a6083cc9e15ebeea": frozenset({"committer-name"}),
+    "9a950360875a86012fd382c660f109003fe6ccbe": frozenset({"committer-name"}),
+    "b16d5de3aac822716fd3ff0a4d1938dbda594854": frozenset({"committer-name"}),
+    "bf737a5aa5a58b7463359d7e43f50bb5a71da413": frozenset({"committer-name"}),
+    "c8013e7fdcfca3c795c67c280fa3d30bedc7e2b7": frozenset({"committer-name"}),
+    "dd5e34540bc5b1b71b829ab1ca5e3248377b452f": frozenset({"committer-name"}),
+    "e19855970b2c16a5c51b92d4830ca1ed640759a2": frozenset({"committer-name"}),
+    "e823a094d96b57416923dbd714e0f849f00aede2": frozenset({"committer-name"}),
+    "ec3f550e8173b1096d01170a9376c21f17502af0": frozenset({"committer-name"}),
+    "0f540c1fb28f70e35c147d4ad599163b931018b2": frozenset({"author-name", "committer-name"}),
+    "55b83576eeef36f150ffb609fc5b726488c619bc": frozenset({"author-name", "committer-name"}),
+    "04bcc7505def8222598528bd33f06164dfcc4ad9": frozenset({"author-name", "committer-name"}),
 }
 
 

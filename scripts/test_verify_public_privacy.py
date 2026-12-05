@@ -167,6 +167,26 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertIn(f"git:commit:{other}:committer-name", violations)
         self.assertIn(f"git:commit:{other}:committer-email", violations)
 
+    def test_pr408_merge_metadata_exceptions_are_exact_sha_and_name_only(self):
+        for commit_sha in (
+            "86fa23151df4e15a8e23134302f6148c96f1d9c7",
+            "b471356a132c277b71eca959b25e9347dcb62701",
+            "d0cfd878f12070927aa7b0fb194f0b88b0114008",
+        ):
+            self.assertTrue(gate.is_legacy_metadata_exception(commit_sha, "committer-name"))
+            self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "committer-email"))
+            self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "author-name"))
+            self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "author-email"))
+        self.assertFalse(gate.is_legacy_metadata_exception("a" * 40, "committer-name"))
+
+    def test_pr386_quarantine_commit_exception_is_exact_sha_and_name_only(self):
+        commit_sha = "b8ea610b9dceacb42648c5636696b53caddb1131"
+        self.assertTrue(gate.is_legacy_metadata_exception(commit_sha, "committer-name"))
+        self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "committer-email"))
+        self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "author-name"))
+        self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "author-email"))
+        self.assertFalse(gate.is_legacy_metadata_exception("a" * 40, "committer-name"))
+
     def test_pr353_server_rebase_exception_is_exact_sha_and_field(self):
         integrated = "2d8b86c86d6ce0da2b98145b5a75e002367efe6b"
         self.assertTrue(gate.is_legacy_metadata_exception(integrated, "committer-name"))
@@ -208,6 +228,13 @@ class PrivacyGateRegressionTests(unittest.TestCase):
     def test_metadata_scan_refs_default_to_selected_ref_only(self):
         with mock.patch.dict(gate.os.environ, {"RUMBO_PRIVACY_COMMIT_SHA": "abc123"}, clear=True):
             self.assertEqual(gate.metadata_scan_refs(), ["abc123"])
+
+    def test_pr_gate_checks_out_candidate_head_and_scans_that_sha(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/privacy-gate.yml").read_text(encoding="utf-8")
+        candidate_ref = "${{ github.event.pull_request.head.sha || github.sha }}"
+        self.assertIn(f"ref: {candidate_ref}", workflow)
+        self.assertIn(f"RUMBO_PRIVACY_COMMIT_SHA: {candidate_ref}", workflow)
+        self.assertIn("fetch-depth: 0", workflow)
 
     def test_ci_enables_repository_wide_metadata_scan(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/privacy-gate.yml").read_text(encoding="utf-8")

@@ -134,6 +134,11 @@ class PublicProductionSurfaceTests(unittest.TestCase):
         routes = surface.routes_for_authorized_source(pathlib.Path("."), legacy_sha)
         self.assertEqual(surface.BASE_HTML_ROUTES, routes)
 
+    def test_minimal_x_footer_release_stays_on_pre_trust_center_route_set(self):
+        release_sha = "e4eb01402924e652f6cc28ae7f1082ab8ef3777f"
+        routes = surface.routes_for_authorized_source(pathlib.Path("."), release_sha)
+        self.assertEqual(surface.BASE_HTML_ROUTES, routes)
+
     def test_post_activation_revision_enforces_trust_routes_even_if_files_later_disappear(self):
         routes = surface.routes_for_authorized_source(pathlib.Path("."), "a" * 40)
         actual = {route for route, _ in routes}
