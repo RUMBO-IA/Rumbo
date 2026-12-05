@@ -10,6 +10,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DEFAULT_LOCK = ROOT / "docs" / "brand" / "production_lock_v1.json"
+TRANSACTION_ISSUE_REPO = "RUMBO-IA/Rumbo"
+TRANSACTION_ISSUE_NUMBER = 72
 
 
 def _deployment_sha(metadata: dict) -> str | None:
@@ -39,14 +41,86 @@ def evaluate(lock: dict, inspect_data: dict, metadata: dict) -> list[str]:
     return errors
 
 
+def parse_transaction_marker(comments: list[dict]) -> dict | None:
+    """Return the newest explicit release-state marker from canonical issue #72."""
+    marked: list[tuple[str, int, dict]] = []
+    for comment in comments:
+        body = comment.get("body") or ""
+        fields: dict[str, str] = {}
+        for line in body.splitlines():
+            line = line.strip()
+            if line.startswith(("RUMBO_RELEASE_TRANSACTION_STATE=", "RUMBO_RELEASE_DEPLOYMENT_ID=",
+                                "RUMBO_RELEASE_APPLICATION_SHA=", "RUMBO_RELEASE_BRANCH=",
+                                "RUMBO_BASELINE_DEPLOYMENT_ID=", "RUMBO_BASELINE_APPLICATION_SHA=")):
+                key, value = line.split("=", 1)
+                fields[key] = value.strip()
+        if fields.get("RUMBO_RELEASE_TRANSACTION_STATE"):
+            marked.append((str(comment.get("created_at") or ""), int(comment.get("id") or 0), fields))
+    if not marked:
+        return None
+    return max(marked, key=lambda row: (row[0], row[1]))[2]
+
+
+def fetch_latest_transaction_marker() -> dict:
+    proc = subprocess.run(
+        ["gh", "api", "--paginate", "--slurp", f"repos/{TRANSACTION_ISSUE_REPO}/issues/{TRANSACTION_ISSUE_NUMBER}/comments?per_page=100"],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if proc.returncode != 0:
+        detail = proc.stderr.strip().splitlines()[-1] if proc.stderr.strip() else f"exit {proc.returncode}"
+        raise RuntimeError(f"canonical transaction issue read failed: {detail}")
+    try:
+        pages = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("canonical transaction issue returned invalid JSON") from exc
+    if not isinstance(pages, list) or any(not isinstance(page, list) for page in pages):
+        raise RuntimeError("canonical transaction issue pagination shape invalid")
+    comments = [comment for page in pages for comment in page]
+    marker = parse_transaction_marker(comments)
+    if marker is None:
+        raise RuntimeError("canonical transaction issue has no release-state marker")
+    return marker
+
+
+def _marker_errors(lock: dict, marker: dict | None, expected_state: str) -> list[str]:
+    errors: list[str] = []
+    if marker is None:
+        return ["canonical issue transaction marker missing"]
+    if marker.get("RUMBO_RELEASE_TRANSACTION_STATE") != expected_state:
+        errors.append(
+            "canonical issue transaction state mismatch: "
+            f"expected {expected_state}, got {marker.get('RUMBO_RELEASE_TRANSACTION_STATE')}"
+        )
+    expected_fields = {
+        "RUMBO_RELEASE_DEPLOYMENT_ID": lock.get("deployment_id"),
+        "RUMBO_RELEASE_APPLICATION_SHA": lock.get("application_sha"),
+        "RUMBO_RELEASE_BRANCH": lock.get("source_branch"),
+        "RUMBO_BASELINE_DEPLOYMENT_ID": lock.get("pre_transaction_deployment_id"),
+        "RUMBO_BASELINE_APPLICATION_SHA": lock.get("pre_transaction_application_sha"),
+    }
+    for key, expected in expected_fields.items():
+        if marker.get(key) != expected:
+            errors.append(f"canonical issue marker {key} mismatch")
+    return errors
+
+
 def evaluate_pre_promotion(
     lock: dict,
     inspect_data: dict,
     baseline_metadata: dict,
     release_metadata: dict,
+    transaction_marker: dict | None = None,
 ) -> list[str]:
-    """Allow promotion only while the live alias still has the pinned baseline."""
+    """Allow promotion only while the live alias and canonical issue still authorize this exact baseline."""
     errors: list[str] = []
+    if lock.get("transaction_state") != "PROMOTION_PREPARED":
+        errors.append("pre-promotion stopped: protected lock is not in PROMOTION_PREPARED state")
+    errors.extend(_marker_errors(lock, transaction_marker, "PROMOTION_PREPARED"))
+
     baseline_id = lock.get("pre_transaction_deployment_id")
     baseline_sha = lock.get("pre_transaction_application_sha")
     release_id = lock.get("deployment_id")
@@ -100,9 +174,14 @@ def evaluate_rollback(
     lock: dict,
     inspect_data: dict,
     live_metadata: dict,
+    transaction_marker: dict | None = None,
 ) -> list[str]:
-    """Permit rollback only while the alias is still owned by this exact release."""
+    """Permit rollback only after a rollback-started state and while this exact release still owns the alias."""
     errors: list[str] = []
+    if lock.get("transaction_state") != "PROMOTION_ROLLBACK_STARTED":
+        errors.append("rollback stopped: protected lock is not in PROMOTION_ROLLBACK_STARTED state")
+    errors.extend(_marker_errors(lock, transaction_marker, "PROMOTION_ROLLBACK_STARTED"))
+
     expected_release = lock.get("deployment_id")
     expected_sha = lock.get("application_sha")
     if inspect_data.get("id") != expected_release:
@@ -195,7 +274,8 @@ def main() -> int:
         release_metadata = fetch_deployment_metadata(
             str(lock["deployment_id"]), args.team_id, args.scope, args.vercel_bin
         )
-        errors = evaluate_pre_promotion(lock, inspect_data, live_metadata, release_metadata)
+        marker = fetch_latest_transaction_marker()
+        errors = evaluate_pre_promotion(lock, inspect_data, live_metadata, release_metadata, marker)
         status = "PASS_PRE_PROMOTION" if not errors else "FAIL_CLOSED"
         expected = {
             "baseline_deployment_id": lock.get("pre_transaction_deployment_id"),
@@ -205,7 +285,8 @@ def main() -> int:
             "release_branch": lock.get("source_branch"),
         }
     elif args.check_rollback:
-        errors = evaluate_rollback(lock, inspect_data, live_metadata)
+        marker = fetch_latest_transaction_marker()
+        errors = evaluate_rollback(lock, inspect_data, live_metadata, marker)
         status = "PASS_ROLLBACK_OWNERSHIP" if not errors else "FAIL_CLOSED"
         expected = {
             "release_deployment_id": lock.get("deployment_id"),

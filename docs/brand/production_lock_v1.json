@@ -9,5 +9,6 @@
   "pre_transaction_application_sha": "6eeadb84b1dd57f17c4a46891770d2425e83c742",
   "domain": "rumbo.verso.fans",
   "status": "AUTHORIZED",
+  "transaction_state": "PROMOTION_PREPARED",
   "invariant": "MAIN_ADVANCE != PRODUCTION_AUTHORITY"
 }
