@@ -1,4 +1,7 @@
-import base64, hashlib, json, re
+import base64
+import hashlib
+import json
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -23,6 +26,7 @@ class InlineScripts(HTMLParser):
         self.scripts = []
         self.external_scripts = []
         self._buffer = None
+        self._external = None
 
     def handle_starttag(self, tag, attrs):
         if tag == "script":
@@ -32,7 +36,7 @@ class InlineScripts(HTMLParser):
                 # Like the browser, keep the first occurrence of each attribute.
                 attributes = dict(reversed(attrs))
                 if attributes.get("src"):
-                    self.external_scripts.append(attributes)
+                    self._external = attributes
 
     def handle_startendtag(self, tag, attrs):
         if tag == "script":
@@ -40,9 +44,14 @@ class InlineScripts(HTMLParser):
         super().handle_startendtag(tag, attrs)
 
     def handle_endtag(self, tag):
-        if tag == "script" and self._buffer is not None:
+        if tag != "script":
+            return
+        if self._buffer is not None:
             self.scripts.append("".join(self._buffer))
             self._buffer = None
+        if self._external is not None:
+            self.external_scripts.append(self._external)
+            self._external = None
 
     def handle_data(self, data):
         if self._buffer is not None:
@@ -90,36 +99,42 @@ scripts = parser.scripts
 assert len(scripts) == 1, f"expected one inline script, got {len(scripts)}"
 script_hash = base64.b64encode(hashlib.sha256(scripts[0].encode()).digest()).decode()
 csp = headers.get("Content-Security-Policy", "")
+# A comma separates policies, which browsers enforce independently.
+assert "," not in csp, "expected a single CSP policy"
 csp_directives = {}
-seen_directives = set()
 for part in csp.split(";"):
     tokens = part.split()
     if tokens:
         name = tokens[0].lower()
-        if name in seen_directives:
+        if name in csp_directives:
             raise SystemExit(f"duplicate CSP directive: {name}")
-        seen_directives.add(name)
         csp_directives[name] = set(tokens[1:])
 
-script_sources = csp_directives.get("script-src", set())
-# script-src-elem takes precedence over script-src for script elements.
+script_sources = csp_directives.get("script-src", csp_directives.get("default-src", set()))
+# Browsers use the first directive present, even when its source list is empty.
 script_element_sources = csp_directives.get("script-src-elem", script_sources)
 assert f"'sha256-{script_hash}'" in script_element_sources, "missing inline script hash in effective script sources"
-assert "script-src 'self'" in csp and "'unsafe-inline'" not in csp.split("style-src")[0]
-assert "script-src-attr 'none'" in csp
+assert "'self'" in script_element_sources
+assert all(source.lower() != "'unsafe-inline'" for source in script_sources | script_element_sources)
+assert {source.lower() for source in csp_directives.get("script-src-attr", set())} == {"'none'"}
 
 COOKIEYES_SCRIPT = "https://cdn-cookieyes.com/client_data/7b543bb9f5d3733c1f7e966ca7392b40/script.js"
 cookieyes_scripts = [attrs for attrs in parser.external_scripts if attrs["src"] == COOKIEYES_SCRIPT]
 assert cookieyes_scripts, "missing CookieYes script element"
-assert {"https://cdn-cookieyes.com"} <= script_element_sources, "missing CookieYes script source"
 if any(source.lower() == "'strict-dynamic'" for source in script_element_sources):
     assert all(has_cookieyes_authorization(attrs, script_element_sources) for attrs in cookieyes_scripts), (
         "CookieYes script needs a matching nonce or integrity hashes with strict-dynamic"
     )
+else:
+    assert "https://cdn-cookieyes.com" in script_element_sources, "missing CookieYes script source"
+
 cookieyes_connection_sources = {"https://cdn-cookieyes.com", "https://*.cookieyes.com"}
 assert cookieyes_connection_sources <= csp_directives.get("connect-src", set()), "missing CookieYes connection sources"
-for directive in ["object-src 'none'", "frame-ancestors 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'self'", "connect-src 'self'", "upgrade-insecure-requests"]:
-    assert directive in csp, directive
+for directive in ["object-src", "frame-ancestors", "frame-src", "base-uri"]:
+    assert csp_directives.get(directive) == {"'none'"}, directive
+for directive in ["form-action", "connect-src"]:
+    assert "'self'" in csp_directives.get(directive, set()), directive
+assert "upgrade-insecure-requests" in csp_directives
 assert headers["X-Content-Type-Options"] == "nosniff"
 assert headers["X-Frame-Options"] == "DENY"
 assert headers["Permissions-Policy"] == "camera=(), microphone=(), geolocation=()"
