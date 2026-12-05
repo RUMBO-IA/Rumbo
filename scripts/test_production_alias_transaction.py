@@ -5,12 +5,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts.production_alias_transaction import (
     ExclusiveFileLock,
     ROOT,
     marker_body,
     validate_marker,
+    _run_live_lock_verifier,
 )
 
 LOCK = {
@@ -23,6 +25,20 @@ LOCK = {
 
 
 class ProductionAliasTransactionTests(unittest.TestCase):
+    def test_live_lock_verifier_always_receives_scope_and_team_id(self):
+        with patch("scripts.production_alias_transaction._run_verifier", return_value={"status": "PASS"}) as verifier:
+            _run_live_lock_verifier("rumbo-ia", "team_example", "--check-pre-promotion")
+            _run_live_lock_verifier("rumbo-ia", "team_example")
+        calls = verifier.call_args_list
+        self.assertEqual(
+            calls[0].args[1:],
+            ("--check-pre-promotion", "--scope", "rumbo-ia", "--team-id", "team_example"),
+        )
+        self.assertEqual(
+            calls[1].args[1:],
+            ("--scope", "rumbo-ia", "--team-id", "team_example"),
+        )
+
     def test_marker_body_contains_full_release_and_baseline_binding(self):
         body = marker_body(LOCK, "PROMOTION_EXECUTING")
         for expected in (
