@@ -144,6 +144,12 @@ LEGACY_METADATA_EXCEPTIONS = {
     "0f540c1fb28f70e35c147d4ad599163b931018b2": frozenset({"author-name", "committer-name"}),
     "55b83576eeef36f150ffb609fc5b726488c619bc": frozenset({"author-name", "committer-name"}),
     "04bcc7505def8222598528bd33f06164dfcc4ad9": frozenset({"author-name", "committer-name"}),
+    # Exact author-field quarantine for the three immutable GitHub API commits
+    # in the staged-release PR branch. Their committer identity is separately
+    # constrained to the approved account name/email pair above.
+    "55eb666cf43ad5f05746b4db891922d09698c7be": frozenset({"author-name"}),
+    "86d4444a0a5421185a6ac4d381f442778dff351c": frozenset({"author-name"}),
+    "9c07b900b79d436d2e2641cb1125d26651ef558c": frozenset({"author-name"}),
 }
 
 
