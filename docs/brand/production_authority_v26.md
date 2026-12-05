@@ -27,37 +27,21 @@ The minimal release is deliberately based on the currently served application in
 
 Advancing `main` does not authorize a domain change by itself. Promotion requires the protected lock merged to `main`, all exact-head checks passing, and the protected-branch approval gate satisfied.
 
-Immediately before the final live read, the authorized release operator must post a reservation marker to canonical issue #72 with:
+Before starting, the authorized release operator must verify that no other Vercel session or API client is actively changing the canonical alias. Use one controlled OWNER session on the RUMBO workstation. If any out-of-band alias writer is active or suspected, stop.
 
-```text
-RUMBO_RELEASE_TRANSACTION_STATE=PROMOTION_EXECUTING
-RUMBO_RELEASE_DEPLOYMENT_ID=dpl_7funDDyLazekW8TZS6ppMMfqSJxd
-RUMBO_RELEASE_APPLICATION_SHA=e4eb01402924e652f6cc28ae7f1082ab8ef3777f
-RUMBO_RELEASE_BRANCH=fix/x-profile-link-minimal-20261204
-RUMBO_BASELINE_DEPLOYMENT_ID=dpl_961FH2Y7gDi6T2unCTvii6AASvnb
-RUMBO_BASELINE_APPLICATION_SHA=6eeadb84b1dd57f17c4a46891770d2425e83c742
-```
-
-This reserves the controlled operator path. The currently verified Vercel team has one member, the OWNER. Only that owner-controlled release executor may act while this marker is current; no second session or operator may promote or modify the canonical alias. A stale `PROMOTION_PREPARED` marker is not an execution reservation.
-
-After posting that marker, run this command:
+Run **only** the guarded transaction runner from the repository root, in that same controlled session:
 
 ```powershell
-py -3 scripts/verify_live_production_lock.py --check-pre-promotion --scope rumbo-ia --team-id team_B8CYe4o9EUijnkiUnO8T0F8A
+py -3 scripts/production_alias_transaction.py --scope rumbo-ia --team-id team_B8CYe4o9EUijnkiUnO8T0F8A
 ```
 
-The command must return `PASS_PRE_PROMOTION`. It verifies all of the following together:
-- the live canonical alias still points to the exact baseline deployment in the lock;
-- the live baseline deployment still has the exact baseline application SHA in the lock and is READY;
-- the pinned release deployment is READY and its Git SHA and branch exactly match the new lock;
-- both deployments belong to the same Vercel project;
-- the newest release-state marker in canonical issue #72 still says `PROMOTION_EXECUTING` and matches the release/baseline IDs and SHAs in the lock.
+The runner owns the complete transaction. It obtains a non-blocking OS file lock, verifies that the latest canonical issue #72 marker is the exact `PROMOTION_PREPARED` reservation for the pinned release and baseline, changes the marker to `PROMOTION_EXECUTING`, and then runs the pre-promotion live verifier with the required Vercel scope and team ID. Only a `PASS_PRE_PROMOTION` result permits it to request promotion of the exact pinned deployment. While retaining the same OS lock, it performs the post-promotion live-lock readback (again passing scope and team ID), runs the public-surface verifier, and records either `PROMOTION_COMPLETED` or an explicit abort/unverified state in issue #72.
 
-If the command returns `FAIL_CLOSED`, if the alias changed, if the reservation is missing/mismatched, or if any read is unavailable or ambiguous, stop. Do not promote, retry, or overwrite the alias. A failed or interrupted attempt consumes the reservation: record an abort/rollback state and obtain a fresh owner decision before another attempt. Do not reuse the same execution marker.
+Do **not** manually post the `PROMOTION_EXECUTING` marker, run a standalone preflight as authorization to promote, or call the Vercel promotion API separately. Do not rebuild or substitute another deployment. The runner is the only approved operator path because it binds the reservation, preflight, provider request, and post-readback in one process-held transaction.
 
-Immediately after a passing preflight, in the same controlled session and without handoff or delay, promote only the exact pinned Vercel deployment above. Do not rebuild as a substitute for exact deployment promotion. Immediately re-read the domain and run the live lock verifier in its default mode plus the public surface verifier.
+If the runner returns `FAIL_CLOSED`, any read is unavailable or ambiguous, the live alias differs from the locked baseline, or the transaction is interrupted, stop. Do not retry the same reservation or issue another promotion request. The runner records an abort/uncertain result; a fresh owner decision and a new protected reservation are required before another attempt.
 
-**Provider limitation:** Vercel's documented alias-assignment API replaces the previous mapping and does not expose an expected-current-deployment/compare-and-swap precondition. The issue marker and single-owner rule are therefore a cooperative single-writer guard, not an atomic provider lock. They prevent compliant RUMBO release operators from racing one another, but cannot prevent the sole OWNER from making a separate manual Vercel change during the operation. Do not claim atomicity. If any out-of-band alias writer is active or suspected, stop rather than promoting.
+**Provider limitation:** Vercel's documented alias-assignment API replaces the previous mapping and does not expose an expected-current-deployment/compare-and-swap precondition. The OS lock serializes compliant runner processes on this workstation only. It is not a provider-enforced lock and cannot prevent an out-of-band Vercel UI/API mutation from another session or machine. The one-owner/one-session rule is therefore operational, not atomic. Do not claim atomicity. If an out-of-band alias writer is active or suspected, stop rather than promoting.
 
 ## Authorized effect and readback
 
@@ -95,7 +79,7 @@ Immediately after alias rollback and until lock/README reconciliation merges, th
 - Minimal source commit and single-file diff: PASS
 - Pre-transaction baseline pinned in lock: PASS
 - Exact Vercel release deployment state: READY
-- Current issue marker: `PROMOTION_PREPARED`; promotion reservation not yet created
+- Current issue marker: `PROMOTION_PREPARED`; guarded transaction has not started
 - Protected-main approval gate: PENDING
 - Production alias promotion: PENDING
 - Full post-promotion public readback: PENDING
