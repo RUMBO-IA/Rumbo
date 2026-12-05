@@ -164,6 +164,12 @@ def _call_promote(lock: dict[str, Any], team_id: str, scope: str) -> dict[str, A
     return response
 
 
+def _run_live_lock_verifier(scope: str, team_id: str, *args: str) -> dict[str, Any]:
+    return _run_verifier(
+        ROOT / "scripts" / "verify_live_production_lock.py",
+        *args, "--scope", scope, "--team-id", team_id,
+    )
+
 def _public_verification(lock: dict[str, Any]) -> dict[str, Any]:
     result = _run_verifier(ROOT / "scripts" / "verify_public_production_surface.py")
     if result.get("application_sha") != lock.get("application_sha"):
@@ -210,10 +216,7 @@ def run_transaction(
         _post_issue_marker(lock, "PROMOTION_EXECUTING", executing_detail)
 
         try:
-            preflight = _run_verifier(
-                ROOT / "scripts" / "verify_live_production_lock.py",
-                "--check-pre-promotion", "--scope", scope, "--team-id", team_id,
-            )
+            preflight = _run_live_lock_verifier(scope, team_id, "--check-pre-promotion")
         except Exception as exc:
             _post_issue_marker(lock, "PROMOTION_ABORTED", f"Preflight failed; no Vercel write was issued.\nReason: {exc}")
             raise
@@ -233,7 +236,7 @@ def run_transaction(
         surface_result: dict[str, Any] | None = None
         while time.monotonic() < deadline:
             try:
-                live_result = _run_verifier(ROOT / "scripts" / "verify_live_production_lock.py", "--scope", scope, "--team-id", team_id)
+                live_result = _run_live_lock_verifier(scope, team_id)
                 surface_result = _public_verification(lock)
                 break
             except Exception as exc:
