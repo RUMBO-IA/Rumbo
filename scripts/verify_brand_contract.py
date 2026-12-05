@@ -180,7 +180,10 @@ def _check_surface(
     if require_human_control and not HUMAN_CONTROL.search(text):
         errors.append(f"human-control positioning missing: {rel}")
     for alias in FORBIDDEN_ALIASES:
-        if alias.casefold() in low:
+        # Match the complete legacy identity token. In particular, the canonical
+        # X handle "RumboIAx" must not be rejected for containing the prefix "RumboIA".
+        alias_pattern = re.compile(rf"(?<![A-Za-z0-9]){re.escape(alias)}(?![A-Za-z0-9])", re.I)
+        if alias_pattern.search(text):
             errors.append(f"non-canonical public alias present in {rel}: {alias}")
     for denied in registry["non_canonical"]:
         if denied.casefold() in low:
