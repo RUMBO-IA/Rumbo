@@ -125,6 +125,21 @@ def load_production_lock(root: pathlib.Path = ROOT) -> dict:
     deployment_id = data.get("deployment_id")
     if not isinstance(deployment_id, str) or re.fullmatch(r"dpl_[A-Za-z0-9]+", deployment_id) is None:
         raise ValueError("production lock deployment_id invalid")
+    source_branch = data.get("source_branch")
+    if not isinstance(source_branch, str) or re.fullmatch(r"[A-Za-z0-9._/-]+", source_branch) is None:
+        raise ValueError("production lock source_branch invalid")
+    transaction_state = data.get("transaction_state")
+    if transaction_state not in {"PROMOTION_PREPARED", "PROMOTION_ROLLBACK_STARTED", "RECONCILED"}:
+        raise ValueError("production lock transaction_state invalid")
+    if transaction_state != "RECONCILED":
+        baseline_sha = data.get("pre_transaction_application_sha")
+        if not isinstance(baseline_sha, str) or re.fullmatch(r"[0-9a-f]{40}", baseline_sha) is None:
+            raise ValueError("production lock pre_transaction_application_sha must be lowercase 40-hex")
+        baseline_deployment = data.get("pre_transaction_deployment_id")
+        if not isinstance(baseline_deployment, str) or re.fullmatch(r"dpl_[A-Za-z0-9]+", baseline_deployment) is None:
+            raise ValueError("production lock pre_transaction_deployment_id invalid")
+        if baseline_sha == app_sha or baseline_deployment == deployment_id:
+            raise ValueError("production lock baseline must differ from the release target")
     domain = data.get("domain")
     if not isinstance(domain, str) or re.fullmatch(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,}", domain) is None:
         raise ValueError("production lock domain invalid")

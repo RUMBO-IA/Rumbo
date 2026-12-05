@@ -167,6 +167,18 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertIn(f"git:commit:{other}:committer-name", violations)
         self.assertIn(f"git:commit:{other}:committer-email", violations)
 
+    def test_pr408_merge_metadata_exceptions_are_exact_sha_and_name_only(self):
+        for commit_sha in (
+            "86fa23151df4e15a8e23134302f6148c96f1d9c7",
+            "b471356a132c277b71eca959b25e9347dcb62701",
+            "d0cfd878f12070927aa7b0fb194f0b88b0114008",
+        ):
+            self.assertTrue(gate.is_legacy_metadata_exception(commit_sha, "committer-name"))
+            self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "committer-email"))
+            self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "author-name"))
+            self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "author-email"))
+        self.assertFalse(gate.is_legacy_metadata_exception("a" * 40, "committer-name"))
+
     def test_pr386_quarantine_commit_exception_is_exact_sha_and_name_only(self):
         commit_sha = "b8ea610b9dceacb42648c5636696b53caddb1131"
         self.assertTrue(gate.is_legacy_metadata_exception(commit_sha, "committer-name"))
