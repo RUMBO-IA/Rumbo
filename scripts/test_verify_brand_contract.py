@@ -38,6 +38,7 @@ PRODUCTION_LOCK = {
     "pre_transaction_application_sha": "44c625c65e047fdec06a5bef7064d2de6bed48ba",
     "domain": "rumbo.verso.fans",
     "status": "AUTHORIZED",
+    "transaction_state": "PROMOTION_PREPARED",
     "invariant": "MAIN_ADVANCE != PRODUCTION_AUTHORITY",
 }
 
@@ -287,6 +288,14 @@ class BrandContractTests(unittest.TestCase):
             bad["pre_transaction_deployment_id"] = bad["deployment_id"]
             make_surface(root, production_lock=bad)
             self.assertTrue(any("baseline must differ" in e for e in brand.verify(root)))
+
+    def test_production_lock_rejects_unknown_transaction_state(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            bad = dict(PRODUCTION_LOCK)
+            bad["transaction_state"] = "RETRY_WITHOUT_REAUTH"
+            make_surface(root, production_lock=bad)
+            self.assertTrue(any("transaction_state" in e for e in brand.verify(root)))
 
     def test_readme_production_binding_must_match_lock(self):
         with tempfile.TemporaryDirectory() as td:

@@ -28,7 +28,9 @@ Capability is not authority, execution is not verified outcome, and demos are no
 
 ## X / short bio
 
-Operational AI Systems with human control. Revenue Recovery · Agent Reliability · Guardian. Evidence before claims. Current X profile: @RumboIAx (https://x.com/RumboIAx).
+Operational AI systems with human control. Revenue Recovery · Agent Reliability · Guardian. Evidence before claims.
+
+X profile URL (separate profile-link field): https://x.com/RumboIAx
 
 ## YouTube channel description
 

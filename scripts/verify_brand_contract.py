@@ -139,6 +139,8 @@ def load_production_lock(root: pathlib.Path = ROOT) -> dict:
     domain = data.get("domain")
     if not isinstance(domain, str) or re.fullmatch(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,}", domain) is None:
         raise ValueError("production lock domain invalid")
+    if data.get("transaction_state") not in {"PROMOTION_PREPARED", "PROMOTION_ROLLBACK_STARTED", "RECONCILED"}:
+        raise ValueError("production lock transaction_state invalid")
     if data.get("status") != "AUTHORIZED":
         raise ValueError("production lock status must be AUTHORIZED")
     if data.get("invariant") != "MAIN_ADVANCE != PRODUCTION_AUTHORITY":
