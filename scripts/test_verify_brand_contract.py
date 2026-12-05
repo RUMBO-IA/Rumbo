@@ -91,6 +91,19 @@ class BrandContractTests(unittest.TestCase):
             root = pathlib.Path(td); make_surface(root)
             self.assertEqual([], brand.verify(root))
 
+    def test_canonical_x_handle_prefix_is_not_a_legacy_alias(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            index = BASE_INDEX + '<a href="https://x.com/RumboIAx">X</a>'
+            make_surface(root, index=index)
+            self.assertEqual([], brand.verify(root))
+
+    def test_complete_legacy_alias_token_is_still_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            make_surface(root, index=BASE_INDEX + "<p>RumboIA</p>")
+            self.assertTrue(any("non-canonical public alias present" in e for e in brand.verify(root)))
+
     def test_legal_pages_are_exempt_only_from_human_control_positioning(self):
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td); make_surface(root)
