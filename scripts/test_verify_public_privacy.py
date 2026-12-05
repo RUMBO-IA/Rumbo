@@ -61,6 +61,23 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertNotIn("Private Committer Name", gate.APPROVED_COMMITTER_NAMES)
         self.assertIn("GitHub", gate.APPROVED_COMMITTER_NAMES)
 
+    def test_github_server_commit_identity_pair_is_committer_only(self):
+        approved_email = "293577326+fscfede-beep@users.noreply.github.com"
+        display_name = "Sebastián Federico"
+        self.assertTrue(gate.approved_committer_identity(display_name, approved_email))
+        self.assertFalse(
+            gate.approved_committer_identity(
+                display_name, "different-account@users.noreply.github.com"
+            )
+        )
+        self.assertFalse(
+            gate.approved_committer_identity(
+                "Unapproved Display Name", approved_email
+            )
+        )
+        self.assertNotIn(display_name, gate.APPROVED_COMMITTER_NAMES)
+        self.assertFalse(gate.approved_head_author_name(display_name, "a" * 40, set()))
+
     def test_legacy_metadata_exception_is_exact_sha_and_field_scoped(self):
         legacy = "7734270af5e1928215838fb0f0aee940599d43e4"
         self.assertTrue(gate.is_legacy_metadata_exception(legacy, "committer-name"))

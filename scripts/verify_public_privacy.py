@@ -17,6 +17,12 @@ APPROVED_AUTHOR_EMAILS = {
     "41898282+github-actions[bot]@users.noreply.github.com",
 }
 APPROVED_COMMITTER_EMAILS = APPROVED_AUTHOR_EMAILS | {"noreply@github.com"}
+# GitHub server-side PR integration can set this exact committer display-name/email
+# pair from the connected account profile. Accept it only for committer metadata;
+# author names and public text remain governed by the stricter approved-name set.
+APPROVED_COMMITTER_NAME_EMAIL_PAIRS = {
+    ("Sebastián Federico", "293577326+fscfede-beep@users.noreply.github.com"),
+}
 APPROVED_PUBLIC_TEXT_EMAILS = APPROVED_COMMITTER_EMAILS
 
 # Exact, field-scoped exception for a GitHub server-side rebase result that is
@@ -232,6 +238,13 @@ def metadata_scan_refs() -> list[str]:
     return refs
 
 
+def approved_committer_identity(committer_name: str, committer_email: str) -> bool:
+    return (
+        committer_name in APPROVED_COMMITTER_NAMES
+        or (committer_name, committer_email) in APPROVED_COMMITTER_NAME_EMAIL_PAIRS
+    )
+
+
 def commit_metadata_violations(commit_ref: str, deny: set[str]) -> list[str]:
     violations: list[str] = []
     commits = subprocess.check_output(
@@ -256,7 +269,7 @@ def commit_metadata_violations(commit_ref: str, deny: set[str]) -> list[str]:
         ):
             violations.append(f"{prefix}:author-email")
         if (
-            committer_name not in APPROVED_COMMITTER_NAMES
+            not approved_committer_identity(committer_name, committer_email)
             or is_denied(committer_name, deny)
         ) and not is_legacy_metadata_exception(commit_sha, "committer-name"):
             violations.append(f"{prefix}:committer-name")
