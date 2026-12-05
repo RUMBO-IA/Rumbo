@@ -289,6 +289,22 @@ class BrandContractTests(unittest.TestCase):
             make_surface(root, production_lock=bad)
             self.assertTrue(any("baseline must differ" in e for e in brand.verify(root)))
 
+    def test_reconciled_production_lock_uses_restored_authority_without_new_baseline_pair(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            reconciled = dict(PRODUCTION_LOCK)
+            reconciled["transaction_state"] = "RECONCILED"
+            reconciled["application_sha"] = "44c625c65e047fdec06a5bef7064d2de6bed48ba"
+            reconciled["deployment_id"] = "dpl_Previous123"
+            reconciled["source_branch"] = "fix/public-lineage-regression-v50-clean-20261005"
+            reconciled["owner_authorization_comment_id"] = 6001040749
+            reconciled.pop("pre_transaction_application_sha", None)
+            reconciled.pop("pre_transaction_deployment_id", None)
+            readme = BASE_README.replace(PRODUCTION_LOCK["application_sha"], reconciled["application_sha"])
+            readme = readme.replace(PRODUCTION_LOCK["deployment_id"], reconciled["deployment_id"])
+            make_surface(root, readme=readme, production_lock=reconciled)
+            self.assertEqual([], brand.verify(root))
+
     def test_production_lock_rejects_unknown_transaction_state(self):
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)
