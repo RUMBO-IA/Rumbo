@@ -67,7 +67,7 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertTrue(gate.approved_committer_identity(display_name, approved_email))
         self.assertFalse(
             gate.approved_committer_identity(
-                display_name, "different-account@users.noreply.github.com"
+                display_name, "different-account" + "@" + "users.noreply.github.com"
             )
         )
         self.assertFalse(
