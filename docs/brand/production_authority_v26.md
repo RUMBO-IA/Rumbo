@@ -19,13 +19,28 @@ Canonical registry issue #72 controls production promotion. The current owner au
 - Deployment readback: `READY`, exact branch and exact SHA match
 - Canonical domain: `rumbo.verso.fans`
 - Pre-transaction deployment and application SHA: the exact live baseline captured in `production_lock_v1.json` fields `pre_transaction_deployment_id` and `pre_transaction_application_sha`
-- Release transaction state: `PROMOTION_PREPARED`
+- Protected lock state: `PROMOTION_PREPARED`
 
 The minimal release is deliberately based on the currently served application instead of the newer main application tree. It introduces no new page, privacy notice, external demo CTA, route, product behavior, or unrelated public content. The release commit is kept on its versioned branch. The production surface watch uses a full-history checkout so it can inspect the exact application SHA.
 
-## Promotion gate — mandatory live ownership and issue-state check
+## Promotion gate — live ownership and single-writer reservation
 
-Advancing `main` does not authorize a domain change by itself. After this lock is merged to protected `main`, the approval gate is satisfied, and the required exact-head checks pass, the operator must run this command immediately before promotion:
+Advancing `main` does not authorize a domain change by itself. Promotion requires the protected lock merged to `main`, all exact-head checks passing, and the protected-branch approval gate satisfied.
+
+Immediately before the final live read, the authorized release operator must post a reservation marker to canonical issue #72 with:
+
+```text
+RUMBO_RELEASE_TRANSACTION_STATE=PROMOTION_EXECUTING
+RUMBO_RELEASE_DEPLOYMENT_ID=dpl_7funDDyLazekW8TZS6ppMMfqSJxd
+RUMBO_RELEASE_APPLICATION_SHA=e4eb01402924e652f6cc28ae7f1082ab8ef3777f
+RUMBO_RELEASE_BRANCH=fix/x-profile-link-minimal-20261204
+RUMBO_BASELINE_DEPLOYMENT_ID=dpl_961FH2Y7gDi6T2unCTvii6AASvnb
+RUMBO_BASELINE_APPLICATION_SHA=6eeadb84b1dd57f17c4a46891770d2425e83c742
+```
+
+This reserves the controlled operator path. The currently verified Vercel team has one member, the OWNER. Only that owner-controlled release executor may act while this marker is current; no second session or operator may promote or modify the canonical alias. A stale `PROMOTION_PREPARED` marker is not an execution reservation.
+
+After posting that marker, run this command:
 
 ```powershell
 py -3 scripts/verify_live_production_lock.py --check-pre-promotion --scope rumbo-ia --team-id team_B8CYe4o9EUijnkiUnO8T0F8A
@@ -36,11 +51,13 @@ The command must return `PASS_PRE_PROMOTION`. It verifies all of the following t
 - the live baseline deployment still has the exact baseline application SHA in the lock and is READY;
 - the pinned release deployment is READY and its Git SHA and branch exactly match the new lock;
 - both deployments belong to the same Vercel project;
-- the newest release-state marker in canonical issue #72 still says `PROMOTION_PREPARED` and matches the release/baseline IDs and SHAs in the lock.
+- the newest release-state marker in canonical issue #72 still says `PROMOTION_EXECUTING` and matches the release/baseline IDs and SHAs in the lock.
 
-If the command returns `FAIL_CLOSED`, if the alias changed, if issue #72 records a rollback-started state, or if any read is unavailable or ambiguous, stop. Do not promote, retry, or overwrite the alias. A new owner authorization and updated lock are required for a different baseline. The preflight result and its timestamp must be recorded in issue #72 immediately before the provider action.
+If the command returns `FAIL_CLOSED`, if the alias changed, if the reservation is missing/mismatched, or if any read is unavailable or ambiguous, stop. Do not promote, retry, or overwrite the alias. A failed or interrupted attempt consumes the reservation: record an abort/rollback state and obtain a fresh owner decision before another attempt. Do not reuse the same execution marker.
 
-Once the preflight passes, promote only the exact pinned Vercel deployment above. Do not rebuild as a substitute for exact deployment promotion. Immediately re-read the domain and run the live lock verifier in its default mode plus the public surface verifier.
+Immediately after a passing preflight, in the same controlled session and without handoff or delay, promote only the exact pinned Vercel deployment above. Do not rebuild as a substitute for exact deployment promotion. Immediately re-read the domain and run the live lock verifier in its default mode plus the public surface verifier.
+
+**Provider limitation:** Vercel's documented alias-assignment API replaces the previous mapping and does not expose an expected-current-deployment/compare-and-swap precondition. The issue marker and single-owner rule are therefore a cooperative single-writer guard, not an atomic provider lock. They prevent compliant RUMBO release operators from racing one another, but cannot prevent the sole OWNER from making a separate manual Vercel change during the operation. Do not claim atomicity. If any out-of-band alias writer is active or suspected, stop rather than promoting.
 
 ## Authorized effect and readback
 
@@ -67,10 +84,10 @@ A rollback event must invalidate pending promotion attempts before the Vercel al
    ```
    It must return `PASS_ROLLBACK_OWNERSHIP`, proving the canonical alias still points to this exact release ID/SHA and the newest issue marker says rollback has started. If another or unexplained deployment owns the alias, stop and escalate; do not repoint the domain.
 4. Restore the exact baseline deployment recorded in the lock and verify the canonical domain is again serving that baseline.
-5. Open a separate protected-main reconciliation PR. Restore the complete pre-transaction `production_lock_v1.json` tuple and in the **same PR** restore the README production binding (application SHA, deployment ID, and owner-authorization reference) to that same pre-transaction authority snapshot. Set the reconciled transaction state and publish the corresponding `RECONCILED` marker in issue #72.
-6. Merge only after the standard required checks and protected-main approval pass. Rerun the live production-lock verifier and public production-surface verifier.
+5. Open a separate protected-main reconciliation PR. Set `production_lock_v1.json` to the restored baseline authority: application SHA `6eeadb84b1dd57f17c4a46891770d2425e83c742`, deployment `dpl_961FH2Y7gDi6T2unCTvii6AASvnb`, source branch `fix/public-lineage-regression-v50-clean-20261005`, the matching baseline owner-authorization receipt, and `transaction_state=RECONCILED`. In this reconciled state the release-only `pre_transaction_*` fields are omitted; they must not be populated with a fabricated second baseline. In the **same PR** restore the README production binding (application SHA, deployment ID, and owner-authorization reference) to that same baseline snapshot.
+6. Publish a `RECONCILED` marker in issue #72 binding the restored deployment/SHA/branch/receipt, merge only after the standard required checks and protected-main approval pass, then rerun the live production-lock verifier and public production-surface verifier.
 
-Immediately after alias rollback and until lock/README reconciliation merges, the live-lock verifier is expected to report `FAIL_CLOSED`. This is an explicit recovery state, not a reason to bypass verification. Rollback is not reconciled until the live alias, lock, README production binding, and issue-state marker all match the same pre-transaction authority snapshot.
+Immediately after alias rollback and until lock/README reconciliation merges, the live-lock verifier is expected to report `FAIL_CLOSED`. This is an explicit recovery state, not a reason to bypass verification. Rollback is not reconciled until the live alias, reconciled lock, README production binding, and issue-state marker all match the same restored authority snapshot. A `RECONCILED` lock is non-promotable: both prepared-promotion and rollback checks reject it.
 
 ## Current status
 
@@ -78,8 +95,7 @@ Immediately after alias rollback and until lock/README reconciliation merges, th
 - Minimal source commit and single-file diff: PASS
 - Pre-transaction baseline pinned in lock: PASS
 - Exact Vercel release deployment state: READY
-- Live pre-promotion ownership and issue-state check: PASS at the recorded preflight time; MUST RUN AGAIN IMMEDIATELY BEFORE ACTION
-- Production lock updated in PR #410: PENDING
+- Current issue marker: `PROMOTION_PREPARED`; promotion reservation not yet created
 - Protected-main approval gate: PENDING
 - Production alias promotion: PENDING
 - Full post-promotion public readback: PENDING
@@ -89,4 +105,4 @@ Immediately after alias rollback and until lock/README reconciliation merges, th
 No DNS mutation, Upload-Post/OAuth reconnection, social post publication or deletion, YouTube/LinkedIn/Meta mutation, Supabase/payment/billing/credential change, force push, ruleset weakening, bypass, or external spend.
 
 `MAIN_ADVANCE != PRODUCTION_AUTHORITY`
-`OWNER_EXACT_AUTHORITY + LOCKED_SHA + LOCKED_DEPLOYMENT + LIVE_BASELINE_READBACK + CURRENT_ISSUE_STATE = PRODUCTION_TRANSACTION`
+`OWNER_EXACT_AUTHORITY + LOCKED_SHA + LOCKED_DEPLOYMENT + LIVE_BASELINE_READBACK + EXECUTION_RESERVATION = PRODUCTION_TRANSACTION`

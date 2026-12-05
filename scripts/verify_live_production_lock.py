@@ -119,7 +119,7 @@ def evaluate_pre_promotion(
     errors: list[str] = []
     if lock.get("transaction_state") != "PROMOTION_PREPARED":
         errors.append("pre-promotion stopped: protected lock is not in PROMOTION_PREPARED state")
-    errors.extend(_marker_errors(lock, transaction_marker, "PROMOTION_PREPARED"))
+    errors.extend(_marker_errors(lock, transaction_marker, "PROMOTION_EXECUTING"))
 
     baseline_id = lock.get("pre_transaction_deployment_id")
     baseline_sha = lock.get("pre_transaction_application_sha")

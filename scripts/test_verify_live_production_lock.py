@@ -18,6 +18,7 @@ PREPARED_MARKER = {
     "RUMBO_BASELINE_DEPLOYMENT_ID": "dpl_Previous123",
     "RUMBO_BASELINE_APPLICATION_SHA": "44c625c65e047fdec06a5bef7064d2de6bed48ba",
 }
+EXECUTING_MARKER = dict(PREPARED_MARKER, RUMBO_RELEASE_TRANSACTION_STATE="PROMOTION_EXECUTING")
 ROLLBACK_MARKER = dict(PREPARED_MARKER, RUMBO_RELEASE_TRANSACTION_STATE="PROMOTION_ROLLBACK_STARTED")
 INSPECT = {
     "id": "dpl_8KbqvsKuua22xK4EQYZmtF3KXmNK",
@@ -98,19 +99,19 @@ class LiveProductionLockTests(unittest.TestCase):
     def test_pre_promotion_passes_only_on_exact_baseline_release_and_issue_marker(self):
         self.assertEqual(
             [],
-            live.evaluate_pre_promotion(LOCK, BASELINE_INSPECT, BASELINE_META, RELEASE_META, PREPARED_MARKER),
+            live.evaluate_pre_promotion(LOCK, BASELINE_INSPECT, BASELINE_META, RELEASE_META, EXECUTING_MARKER),
         )
 
     def test_pre_promotion_stops_if_alias_has_moved(self):
         moved = dict(BASELINE_INSPECT)
         moved["id"] = "dpl_newer_release"
-        errors = live.evaluate_pre_promotion(LOCK, moved, BASELINE_META, RELEASE_META, PREPARED_MARKER)
+        errors = live.evaluate_pre_promotion(LOCK, moved, BASELINE_META, RELEASE_META, EXECUTING_MARKER)
         self.assertTrue(any("alias changed" in error for error in errors))
 
     def test_pre_promotion_stops_if_baseline_sha_has_changed(self):
         changed = dict(BASELINE_META)
         changed["meta"] = {"githubCommitSha": "0" * 40}
-        errors = live.evaluate_pre_promotion(LOCK, BASELINE_INSPECT, changed, RELEASE_META, PREPARED_MARKER)
+        errors = live.evaluate_pre_promotion(LOCK, BASELINE_INSPECT, changed, RELEASE_META, EXECUTING_MARKER)
         self.assertTrue(any("baseline SHA changed" in error for error in errors))
 
     def test_pre_promotion_stops_if_pinned_release_sha_or_branch_is_wrong(self):
@@ -119,15 +120,19 @@ class LiveProductionLockTests(unittest.TestCase):
             "githubCommitSha": "0" * 40,
             "githubCommitRef": "another-branch",
         }
-        errors = live.evaluate_pre_promotion(LOCK, BASELINE_INSPECT, BASELINE_META, changed, PREPARED_MARKER)
+        errors = live.evaluate_pre_promotion(LOCK, BASELINE_INSPECT, BASELINE_META, changed, EXECUTING_MARKER)
         self.assertTrue(any("pinned release SHA mismatch" in error for error in errors))
         self.assertTrue(any("pinned release branch mismatch" in error for error in errors))
 
     def test_pre_promotion_stops_if_release_is_not_ready(self):
         changed = dict(RELEASE_META)
         changed["readyState"] = "BUILDING"
-        errors = live.evaluate_pre_promotion(LOCK, BASELINE_INSPECT, BASELINE_META, changed, PREPARED_MARKER)
+        errors = live.evaluate_pre_promotion(LOCK, BASELINE_INSPECT, BASELINE_META, changed, EXECUTING_MARKER)
         self.assertTrue(any("pinned release is not READY" in error for error in errors))
+
+    def test_pre_promotion_stops_until_execution_reservation_is_recorded(self):
+        errors = live.evaluate_pre_promotion(LOCK, BASELINE_INSPECT, BASELINE_META, RELEASE_META, PREPARED_MARKER)
+        self.assertTrue(any("transaction state mismatch" in error for error in errors))
 
     def test_pre_promotion_stops_when_rollback_marker_voids_pending_promotion(self):
         errors = live.evaluate_pre_promotion(LOCK, BASELINE_INSPECT, BASELINE_META, RELEASE_META, ROLLBACK_MARKER)
