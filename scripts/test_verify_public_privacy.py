@@ -193,6 +193,37 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertFalse(gate.is_legacy_metadata_exception(integrated, "committer-email"))
         self.assertFalse(gate.is_legacy_metadata_exception("f" * 40, "committer-name"))
 
+    def test_pr389_rebase_exception_applies_only_to_its_committer_name(self):
+        rebase_sha = "b8ea610b9dceacb42648c5636696b53caddb1131"
+        other_sha = rebase_sha[:-1] + "0"
+        private_name = "Synthetic Private Name"
+        private_email = "synthetic.private" + "@" + "example.test"
+        metadata = "\x00".join((private_name, private_email, private_name, private_email))
+        deny = {gate.sha(private_name), gate.sha(private_email)}
+
+        def git_output(args, **kwargs):
+            if args == ["git", "rev-list", "HEAD"]:
+                return f"{other_sha}\n{rebase_sha}\n"
+            if args[:3] == ["git", "show", "-s"] and args[-1] in (other_sha, rebase_sha):
+                return metadata + "\n"
+            raise AssertionError(args)
+
+        with mock.patch.object(gate.subprocess, "check_output", side_effect=git_output):
+            violations = gate.commit_metadata_violations("HEAD", deny)
+
+        self.assertCountEqual(
+            violations,
+            [
+                f"git:commit:{rebase_sha}:author-name",
+                f"git:commit:{rebase_sha}:author-email",
+                f"git:commit:{rebase_sha}:committer-email",
+                f"git:commit:{other_sha}:author-name",
+                f"git:commit:{other_sha}:author-email",
+                f"git:commit:{other_sha}:committer-name",
+                f"git:commit:{other_sha}:committer-email",
+            ],
+        )
+
     def test_full_ancestry_metadata_scan_checks_head_and_ancestors(self):
         head, ancestor = "1" * 40, "2" * 40
         email = "293577326+fscfede-beep@users.noreply.github.com"
