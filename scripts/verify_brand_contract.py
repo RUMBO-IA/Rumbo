@@ -129,7 +129,7 @@ def load_production_lock(root: pathlib.Path = ROOT) -> dict:
     if not isinstance(source_branch, str) or re.fullmatch(r"[A-Za-z0-9._/-]+", source_branch) is None:
         raise ValueError("production lock source_branch invalid")
     transaction_state = data.get("transaction_state")
-    if transaction_state not in {"PROMOTION_PREPARED", "PROMOTION_ROLLBACK_STARTED", "RECONCILED"}:
+    if transaction_state not in {"PROMOTION_PREPARED", "PROMOTION_ROLLBACK_STARTED", "PROMOTION_COMPLETED", "RECONCILED"}:
         raise ValueError("production lock transaction_state invalid")
     if transaction_state != "RECONCILED":
         baseline_sha = data.get("pre_transaction_application_sha")
