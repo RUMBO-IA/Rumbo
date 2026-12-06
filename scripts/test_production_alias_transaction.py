@@ -13,6 +13,7 @@ from scripts.production_alias_transaction import (
     marker_body,
     validate_marker,
     _run_live_lock_verifier,
+    run_transaction,
 )
 
 LOCK = {
@@ -80,6 +81,98 @@ class ProductionAliasTransactionTests(unittest.TestCase):
             "RUMBO_BASELINE_APPLICATION_SHA": "b" * 40,
         }
         self.assertTrue(any("DEPLOYMENT_ID" in error for error in validate_marker(LOCK, marker, "PROMOTION_EXECUTING")))
+
+    def test_ambiguous_provider_response_completes_only_after_exact_readback(self):
+        import json
+        import scripts.production_alias_transaction as transaction
+
+        test_lock = {
+            **LOCK,
+            "registry_issue": "RUMBO-IA/Rumbo#72",
+            "owner_authorization_comment_id": 123,
+            "domain": "rumbo.verso.fans",
+            "project_id": "prj_test",
+            "status": "AUTHORIZED",
+            "transaction_state": "PROMOTION_PREPARED",
+        }
+        def marker(state):
+            return {
+                "RUMBO_RELEASE_TRANSACTION_STATE": state,
+                "RUMBO_RELEASE_DEPLOYMENT_ID": test_lock["deployment_id"],
+                "RUMBO_RELEASE_APPLICATION_SHA": test_lock["application_sha"],
+                "RUMBO_RELEASE_BRANCH": test_lock["source_branch"],
+                "RUMBO_BASELINE_DEPLOYMENT_ID": test_lock["pre_transaction_deployment_id"],
+                "RUMBO_BASELINE_APPLICATION_SHA": test_lock["pre_transaction_application_sha"],
+            }
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            lock_path = root / "production_lock_v1.json"
+            lock_path.write_text(json.dumps(test_lock), encoding="utf-8")
+            markers = [marker("PROMOTION_PREPARED"), marker("PROMOTION_EXECUTING"), marker("PROMOTION_COMPLETED")]
+            with patch.object(transaction.live_lock, "fetch_latest_transaction_marker", side_effect=markers), \
+                 patch.object(transaction, "_run", return_value=subprocess.CompletedProcess([], 0, "", "")), \
+                 patch.object(transaction, "_run_live_lock_verifier", side_effect=[
+                     {"status": "PASS_PRE_PROMOTION"},
+                     {"status": "PASS", "observed": {"deployment_id": LOCK["deployment_id"]}},
+                 ]), \
+                 patch.object(transaction, "_call_promote", side_effect=RuntimeError("Vercel CLI returned invalid JSON")), \
+                 patch.object(transaction, "_public_verification", return_value={
+                     "status": "PASS", "application_sha": LOCK["application_sha"],
+                 }):
+                result = run_transaction(
+                    lock_path=lock_path,
+                    scope="rumbo-ia",
+                    team_id="team_test",
+                    lock_path_for_mutex=root / "alias.lock",
+                )
+
+        self.assertEqual("PROMOTION_COMPLETED", result["status"])
+        self.assertEqual("AMBIGUOUS_ERROR_RECONCILED_BY_READBACK", result["vercel_response_state"])
+        self.assertIsNone(result["vercel_response"])
+
+    def test_ambiguous_provider_response_without_readback_is_unverified_and_not_retried(self):
+        import json
+        import scripts.production_alias_transaction as transaction
+
+        test_lock = {
+            **LOCK,
+            "registry_issue": "RUMBO-IA/Rumbo#72",
+            "owner_authorization_comment_id": 123,
+            "domain": "rumbo.verso.fans",
+            "project_id": "prj_test",
+            "status": "AUTHORIZED",
+            "transaction_state": "PROMOTION_PREPARED",
+        }
+        def marker(state):
+            return {
+                "RUMBO_RELEASE_TRANSACTION_STATE": state,
+                "RUMBO_RELEASE_DEPLOYMENT_ID": test_lock["deployment_id"],
+                "RUMBO_RELEASE_APPLICATION_SHA": test_lock["application_sha"],
+                "RUMBO_RELEASE_BRANCH": test_lock["source_branch"],
+                "RUMBO_BASELINE_DEPLOYMENT_ID": test_lock["pre_transaction_deployment_id"],
+                "RUMBO_BASELINE_APPLICATION_SHA": test_lock["pre_transaction_application_sha"],
+            }
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            lock_path = root / "production_lock_v1.json"
+            lock_path.write_text(json.dumps(test_lock), encoding="utf-8")
+            markers = [marker("PROMOTION_PREPARED"), marker("PROMOTION_EXECUTING"), marker("PROMOTION_UNVERIFIED")]
+            with patch.object(transaction.live_lock, "fetch_latest_transaction_marker", side_effect=markers), \
+                 patch.object(transaction, "_run", return_value=subprocess.CompletedProcess([], 0, "", "")), \
+                 patch.object(transaction, "_run_live_lock_verifier", side_effect=[
+                     {"status": "PASS_PRE_PROMOTION"},
+                     RuntimeError("alias readback unavailable"),
+                 ]), \
+                 patch.object(transaction, "_call_promote", side_effect=RuntimeError("connection reset")):
+                with self.assertRaisesRegex(RuntimeError, "ambiguous"):
+                    run_transaction(
+                        lock_path=lock_path,
+                        scope="rumbo-ia",
+                        team_id="team_test",
+                        lock_path_for_mutex=root / "alias.lock",
+                    )
 
     def test_file_lock_blocks_a_second_process_and_releases_cleanly(self):
         with tempfile.TemporaryDirectory() as temp_dir:

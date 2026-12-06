@@ -225,11 +225,46 @@ def run_transaction(
         try:
             promote_response = _call_promote(lock, team_id, scope)
         except Exception as exc:
-            _post_issue_marker(
-                lock, "PROMOTION_ABORTED",
-                f"Vercel promotion request failed or was rejected. The request will not be retried.\nReason: {exc}",
+            # A provider/client error does not prove that the remote write had no effect.
+            # Re-read the exact live alias and full authorized surface before adjudicating.
+            try:
+                live_result = _run_live_lock_verifier(scope, team_id)
+                surface_result = _public_verification(lock)
+            except Exception as verify_exc:
+                _post_issue_marker(
+                    lock, "PROMOTION_UNVERIFIED",
+                    "The Vercel promotion request returned an error or ambiguous response. "
+                    "The provider write outcome is unknown because post-request readback did not "
+                    "verify the exact release. No second provider request was issued.\n"
+                    f"Request error: {exc}\nReadback error: {verify_exc}",
+                )
+                raise RuntimeError(
+                    "promotion request outcome is ambiguous and could not be reconciled: "
+                    f"{verify_exc}"
+                ) from exc
+
+            completed_detail = (
+                "The Vercel promotion command returned an error or ambiguous response; no success "
+                "was inferred from that response. A post-request provider inspection and public-content check verified the "
+                "exact pinned production deployment and complete authorized public surface.\n"
+                f"Observed at: {dt.datetime.now(dt.timezone.utc).isoformat()}\n"
+                f"Preflight: {json.dumps(preflight, sort_keys=True)}\n"
+                f"Live lock: {json.dumps(live_result, sort_keys=True)}\n"
+                f"Public surface: {json.dumps(surface_result, sort_keys=True)}\n"
+                f"Provider/client error: {exc}"
             )
-            raise
+            _post_issue_marker(lock, "PROMOTION_COMPLETED", completed_detail)
+            return {
+                "status": "PROMOTION_COMPLETED",
+                "domain": lock["domain"],
+                "deployment_id": lock["deployment_id"],
+                "application_sha": lock["application_sha"],
+                "preflight": preflight,
+                "vercel_response": None,
+                "vercel_response_state": "AMBIGUOUS_ERROR_RECONCILED_BY_READBACK",
+                "live_lock": live_result,
+                "public_surface": surface_result,
+            }
 
         deadline = time.monotonic() + timeout_seconds
         last_error = "post-promotion verification did not run"

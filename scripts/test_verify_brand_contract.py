@@ -305,6 +305,14 @@ class BrandContractTests(unittest.TestCase):
             make_surface(root, readme=readme, production_lock=reconciled)
             self.assertEqual([], brand.verify(root))
 
+    def test_promotion_completed_production_lock_preserves_live_release_and_baseline_binding(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            completed = dict(PRODUCTION_LOCK)
+            completed["transaction_state"] = "PROMOTION_COMPLETED"
+            make_surface(root, production_lock=completed)
+            self.assertEqual([], brand.verify(root))
+
     def test_production_lock_rejects_unknown_transaction_state(self):
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)

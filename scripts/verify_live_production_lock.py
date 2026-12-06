@@ -295,6 +295,12 @@ def main() -> int:
         }
     else:
         errors = evaluate(lock, inspect_data, live_metadata)
+        if lock.get("transaction_state") == "PROMOTION_COMPLETED":
+            try:
+                marker = fetch_latest_transaction_marker()
+                errors.extend(_marker_errors(lock, marker, "PROMOTION_COMPLETED"))
+            except Exception as exc:
+                errors.append(f"completed transaction marker read failed: {exc}")
         status = "PASS" if not errors else "FAIL_CLOSED"
         expected = {
             "deployment_id": lock.get("deployment_id"),

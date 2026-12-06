@@ -19,6 +19,8 @@ PREPARED_MARKER = {
     "RUMBO_BASELINE_APPLICATION_SHA": "44c625c65e047fdec06a5bef7064d2de6bed48ba",
 }
 EXECUTING_MARKER = dict(PREPARED_MARKER, RUMBO_RELEASE_TRANSACTION_STATE="PROMOTION_EXECUTING")
+COMPLETED_MARKER = dict(PREPARED_MARKER, RUMBO_RELEASE_TRANSACTION_STATE="PROMOTION_COMPLETED")
+ABORTED_MARKER = dict(PREPARED_MARKER, RUMBO_RELEASE_TRANSACTION_STATE="PROMOTION_ABORTED")
 ROLLBACK_MARKER = dict(PREPARED_MARKER, RUMBO_RELEASE_TRANSACTION_STATE="PROMOTION_ROLLBACK_STARTED")
 INSPECT = {
     "id": "dpl_8KbqvsKuua22xK4EQYZmtF3KXmNK",
@@ -67,6 +69,15 @@ class LiveProductionLockTests(unittest.TestCase):
 
     def test_transaction_marker_is_missing_when_no_explicit_state_exists(self):
         self.assertIsNone(live.parse_transaction_marker([{"id": 1, "body": "ordinary comment"}]))
+
+    def test_completed_lock_requires_exact_completion_marker(self):
+        completed_lock = dict(LOCK, transaction_state="PROMOTION_COMPLETED")
+        self.assertEqual([], live._marker_errors(completed_lock, COMPLETED_MARKER, "PROMOTION_COMPLETED"))
+
+    def test_completed_lock_rejects_aborted_or_mismatched_marker(self):
+        completed_lock = dict(LOCK, transaction_state="PROMOTION_COMPLETED")
+        errors = live._marker_errors(completed_lock, ABORTED_MARKER, "PROMOTION_COMPLETED")
+        self.assertTrue(any("state mismatch" in error for error in errors))
 
     def test_exact_binding_passes(self):
         self.assertEqual([], live.evaluate(LOCK, INSPECT, META))
