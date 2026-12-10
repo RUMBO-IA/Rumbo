@@ -299,7 +299,7 @@ class PrivacyGateRegressionTests(unittest.TestCase):
             self.assertFalse(link.is_file() and not link.is_symlink())
             with mock.patch.object(gate, "ROOT", root), mock.patch.object(gate, "tracked_files", return_value=[link]), mock.patch.object(gate, "commit_metadata_violations", return_value=[]), mock.patch.object(gate, "metadata_scan_refs", return_value=["HEAD"]), mock.patch.object(gate, "text_of", side_effect=AssertionError("symlink target must not be read")):
                 # main() also reads attribution files; provide synthetic expected fixtures.
-                (root / "README.md").write_text("## Founder\\nSebastián\\n", encoding="utf-8")
+                (root / "README.md").write_text("## Founder\nSebastián\n", encoding="utf-8")
                 (root / "index.html").write_text("Fundador: Sebastián<", encoding="utf-8")
                 (root / "apps/landing-publica").mkdir(parents=True)
                 (root / "apps/landing-publica/index-en-openai.html").write_text("RUMBO IA is developed by Sebastián<", encoding="utf-8")
