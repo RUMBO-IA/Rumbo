@@ -1,4 +1,4 @@
-﻿# RUMBO IA Production Promotion Candidate — 2026-10-01
+# RUMBO IA Production Promotion Candidate — 2026-10-01
 
 Status: CANDIDATE / NO_GO_PENDING_EXPLICIT_PRODUCTION_AUTHORITY
 
@@ -42,5 +42,5 @@ The recorded candidate remains **NO_GO**. Its source lacks `trust-center.html` a
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-Note on completion ordering: the guarded runner (\scripts/production_alias_transaction.py\) performs the required remote readback checks before posting \PROMOTION_COMPLETED\ to issue \#72\, which satisfies this verification step. If any subsequent scheduled production surface watch fails after \PROMOTION_COMPLETED\ is recorded, treat it as post-promotion drift: open a rollback/reconciliation receipt on issue \#72\ and restore the prior authorized production alias rather than assuming the promotion remains valid.
+Note on completion ordering: the guarded runner (`scripts/production_alias_transaction.py`) performs the required remote readback checks before posting `PROMOTION_COMPLETED` to issue #72, which satisfies this verification step. If any subsequent scheduled production surface watch fails after `PROMOTION_COMPLETED` is recorded, do not treat every failure as confirmed drift—distinguish `NOT_VERIFIED` (e.g., transient network errors) from confirmed drift by investigating and performing a fresh readback before deciding whether rollback is necessary. If rollback is confirmed necessary, follow the guarded rollback procedure in `docs/brand/production_authority_v27.md`: post a `PROMOTION_ROLLBACK_STARTED` marker on issue #72, merge the matching protected lock change, and verify exact release ownership before restoring the prior authorized production alias; stop without restoring if ownership does not match or a newer or unexplained deployment owns the alias.
 
