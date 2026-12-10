@@ -4,6 +4,8 @@ import tempfile
 import unittest
 
 from scripts import verify_brand_contract as brand
+from scripts.test_pr367_retired_routes import RetiredLandingRoutesTest
+from scripts.test_pr367_legacy_positioning import LegacyPublicPositioningTest
 
 BASE_STYLE = ":root{--bg:#171918;--panel:#1f2220;--panel2:#252927;--line:#343835;--text:#F2EFE7;--muted:#A9AAA4;--orange:#E66A2C;--green:#8AB7A2;--blue:#54788A;--red:#C76868}"
 BASE_INDEX = f"<title>RUMBO IA</title><style>{BASE_STYLE}</style><p>IA con control humano</p><span>DATOS SIMULADOS</span>"
@@ -115,6 +117,61 @@ class BrandContractTests(unittest.TestCase):
             errors = brand.verify(root)
             self.assertFalse(any("privacy.html" in e and "human-control" in e for e in errors))
             self.assertFalse(any("terms.html" in e and "human-control" in e for e in errors))
+
+    def test_legacy_positioning_scan_covers_html_outside_required_surfaces(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            make_surface(root, readme=BASE_README + "\nAsk about CRM integration.")
+            (root / "extra.html").write_text("<p>Uni<em>fied</em>&nbsp;CRM</p>", encoding="utf-8")
+            errors = brand.verify(root)
+            self.assertIn("legacy public positioning present in extra.html: unified crm", errors)
+            self.assertIn("legacy public positioning present in README.md: crm integration", errors)
+
+    def test_disclosure_labels_and_nonpublic_html_do_not_form_claims(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            make_surface(root, index=BASE_INDEX + (
+                "<details><summary>CRM</summary>Integration guide</details>"
+                "<!-- Unified CRM -->"
+                "<script>const note = 'CRM integration';</script>"
+                '<div data-note="Unified CRM" title="CRM" aria-label="Integration"></div>'
+            ))
+            (root / "openai-support.html").write_text(
+                SUPPORT + "<!-- AI CRM and automation for small businesses -->",
+                encoding="utf-8",
+            )
+            self.assertEqual([], brand.verify(root))
+
+    def test_visible_and_metadata_claims_on_public_html_are_reported_once(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            make_surface(root, index=BASE_INDEX + (
+                '<meta name="description" content="Integraci&oacute;n&nbsp;de&#32;CRM">'
+                "<p>Uni<em>fied</em> CRM</p>"
+                '<img alt="CRM&#32;integration">'
+            ))
+            errors = brand.verify(root)
+            self.assertCountEqual(
+                errors,
+                [f"legacy public positioning present in index.html: {claim}"
+                 for claim in ("integración de crm", "unified crm", "crm integration")],
+            )
+
+    def test_both_readmes_reject_plain_and_emphasized_claims(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            make_surface(root)
+            for rel in (brand.README, brand.SECONDARY_README):
+                readme = root / rel
+                original = readme.read_text(encoding="utf-8")
+                for claim in ("Unified CRM", "Uni**fied** CRM", "Uni_fied_ CRM"):
+                    with self.subTest(readme=rel, claim=claim):
+                        readme.write_text(original + "\n\n" + claim, encoding="utf-8")
+                        self.assertEqual(
+                            [f"legacy public positioning present in {rel.as_posix()}: unified crm"],
+                            brand.verify(root),
+                        )
+                readme.write_text(original, encoding="utf-8")
 
     def test_legal_pages_still_reject_unsupported_claims(self):
         with tempfile.TemporaryDirectory() as td:
