@@ -61,6 +61,23 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertNotIn("Private Committer Name", gate.APPROVED_COMMITTER_NAMES)
         self.assertIn("GitHub", gate.APPROVED_COMMITTER_NAMES)
 
+    def test_github_server_commit_identity_pair_is_committer_only(self):
+        approved_email = "293577326+fscfede-beep@users.noreply.github.com"
+        display_name = "Sebastián Federico"
+        self.assertTrue(gate.approved_committer_identity(display_name, approved_email))
+        self.assertFalse(
+            gate.approved_committer_identity(
+                display_name, "different-account" + "@" + "users.noreply.github.com"
+            )
+        )
+        self.assertFalse(
+            gate.approved_committer_identity(
+                "Unapproved Display Name", approved_email
+            )
+        )
+        self.assertNotIn(display_name, gate.APPROVED_COMMITTER_NAMES)
+        self.assertFalse(gate.approved_head_author_name(display_name, "a" * 40, set()))
+
     def test_legacy_metadata_exception_is_exact_sha_and_field_scoped(self):
         legacy = "7734270af5e1928215838fb0f0aee940599d43e4"
         self.assertTrue(gate.is_legacy_metadata_exception(legacy, "committer-name"))
@@ -167,14 +184,55 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertIn(f"git:commit:{other}:committer-name", violations)
         self.assertIn(f"git:commit:{other}:committer-email", violations)
 
+    def test_pr408_merge_metadata_exceptions_are_exact_sha_and_name_only(self):
+        for commit_sha in (
+            "86fa23151df4e15a8e23134302f6148c96f1d9c7",
+            "b471356a132c277b71eca959b25e9347dcb62701",
+            "d0cfd878f12070927aa7b0fb194f0b88b0114008",
+        ):
+            self.assertTrue(gate.is_legacy_metadata_exception(commit_sha, "committer-name"))
+            self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "committer-email"))
+            self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "author-name"))
+            self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "author-email"))
+        self.assertFalse(gate.is_legacy_metadata_exception("a" * 40, "committer-name"))
+
+    def test_pr386_quarantine_commit_exception_is_exact_sha_and_name_only(self):
+        commit_sha = "b8ea610b9dceacb42648c5636696b53caddb1131"
+        self.assertTrue(gate.is_legacy_metadata_exception(commit_sha, "committer-name"))
+        self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "committer-email"))
+        self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "author-name"))
+        self.assertFalse(gate.is_legacy_metadata_exception(commit_sha, "author-email"))
+        self.assertFalse(gate.is_legacy_metadata_exception("a" * 40, "committer-name"))
+
     def test_pr353_server_rebase_exception_is_exact_sha_and_field(self):
         integrated = "2d8b86c86d6ce0da2b98145b5a75e002367efe6b"
         self.assertTrue(gate.is_legacy_metadata_exception(integrated, "committer-name"))
         self.assertFalse(gate.is_legacy_metadata_exception(integrated, "committer-email"))
         self.assertFalse(gate.is_legacy_metadata_exception("f" * 40, "committer-name"))
 
-    def test_full_ancestry_metadata_scan_passes_current_clean_history(self):
-        self.assertEqual(gate.commit_metadata_violations("HEAD", set()), [])
+    def test_full_ancestry_metadata_scan_checks_head_and_ancestors(self):
+        head, ancestor = "1" * 40, "2" * 40
+        email = "293577326+fscfede-beep@users.noreply.github.com"
+
+        def git_output(args, **kwargs):
+            if args == ["git", "rev-list", "HEAD"]:
+                return f"{head}\n{ancestor}\n"
+            if args[:3] == ["git", "show", "-s"]:
+                return metadata[args[-1]]
+            raise AssertionError(args)
+
+        # The workflow's separate verifier step checks the live repository history.
+        public = "\x00".join((gate.PUBLIC_NAME, email, gate.PUBLIC_NAME, email))
+        metadata = {head: public, ancestor: public}
+        with mock.patch.object(gate.subprocess, "check_output", side_effect=git_output):
+            self.assertEqual(gate.commit_metadata_violations("HEAD", set()), [])
+            metadata[ancestor] = "\x00".join(
+                ("Private Author Name", email, "Private Committer Name", email)
+            )
+            self.assertEqual(
+                gate.commit_metadata_violations("HEAD", set()),
+                [f"git:commit:{ancestor}:author-name", f"git:commit:{ancestor}:committer-name"],
+            )
 
     def test_metadata_scan_refs_include_selected_ref_and_all_public_refs(self):
         env = {
@@ -187,6 +245,13 @@ class PrivacyGateRegressionTests(unittest.TestCase):
     def test_metadata_scan_refs_default_to_selected_ref_only(self):
         with mock.patch.dict(gate.os.environ, {"RUMBO_PRIVACY_COMMIT_SHA": "abc123"}, clear=True):
             self.assertEqual(gate.metadata_scan_refs(), ["abc123"])
+
+    def test_pr_gate_checks_out_candidate_head_and_scans_that_sha(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/privacy-gate.yml").read_text(encoding="utf-8")
+        candidate_ref = "${{ github.event.pull_request.head.sha || github.sha }}"
+        self.assertIn(f"ref: {candidate_ref}", workflow)
+        self.assertIn(f"RUMBO_PRIVACY_COMMIT_SHA: {candidate_ref}", workflow)
+        self.assertIn("fetch-depth: 0", workflow)
 
     def test_ci_enables_repository_wide_metadata_scan(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/privacy-gate.yml").read_text(encoding="utf-8")
