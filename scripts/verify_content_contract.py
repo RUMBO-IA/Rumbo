@@ -16,6 +16,7 @@ except ImportError:  # direct execution: python scripts/verify_content_contract.
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REGISTRY = pathlib.Path("docs/brand/content_registry_v2.json")
 DISTRIBUTION_LOCK = pathlib.Path("docs/brand/distribution_lock_v1.json")
+CURRENT_PROFILE_BINDING = pathlib.Path("docs/brand/current_social_profile_binding_v1.json")
 CANON = pathlib.Path("docs/brand/CONTENT_CANON_V2.md")
 CHANNEL_MATRIX = pathlib.Path("docs/brand/CHANNEL_MATRIX_V1.md")
 APPROVAL_SCHEMA = pathlib.Path("docs/brand/CONTENT_APPROVAL_RECEIPT_SCHEMA_V1.json")
@@ -127,10 +128,52 @@ def _distribution_lock_sha256(root: pathlib.Path) -> str:
     return hashlib.sha256(canonical).hexdigest()
 
 
+def _current_x_identity(root: pathlib.Path) -> str | None:
+    try:
+        binding = _load_json(root, CURRENT_PROFILE_BINDING)
+    except (OSError, ValueError, json.JSONDecodeError):
+        return None
+    if not isinstance(binding, dict):
+        return None
+    readback = binding.get("readback")
+    if not isinstance(readback, dict):
+        return None
+    try:
+        observed_at = readback.get("observed_at")
+        parsed = datetime.fromisoformat(observed_at.replace("Z", "+00:00")) if isinstance(observed_at, str) else None
+        timezone_aware = parsed is not None and parsed.tzinfo is not None
+    except ValueError:
+        timezone_aware = False
+    required_binding = {
+        "schema_version": 1,
+        "channel": "X",
+        "public_handle": "RumboIAx",
+        "account_identity": "handle:RumboIAx",
+        "profile_url": "https://x.com/RumboIAx",
+        "state": "VERIFIED",
+        "scope": "current_public_profile_navigation_and_future_publication_binding",
+        "historical_distribution_ref": DISTRIBUTION_LOCK.as_posix(),
+        "historical_observations_immutable": True,
+        "invariant": "CURRENT_X_BINDING_DOES_NOT_REWRITE_HISTORICAL_PUBLICATION_EVIDENCE",
+    }
+    required_readback = {
+        "status": "PASS",
+        "source": "authenticated_browser_profile_readback",
+        "visible_profile_handle": "@RumboIAx",
+        "visible_profile_name": "RUMBO IA",
+    }
+    if any(binding.get(key) != value for key, value in required_binding.items()):
+        return None
+    if not timezone_aware or any(readback.get(key) != value for key, value in required_readback.items()):
+        return None
+    return "handle:RumboIAx"
+
+
 def _expected_account_identity(distribution: dict, channel: str) -> str | None:
     states = distribution.get("channels", {})
     if channel == "X":
         handle = states.get("x", {}).get("public_handle")
+        return f"handle:{handle}" if isinstance(handle, str) and handle.strip() else None
         return f"handle:{handle}" if isinstance(handle, str) and handle.strip() else None
     if channel == "LinkedIn":
         state = states.get("linkedin", {})
@@ -145,6 +188,36 @@ def _expected_account_identity(distribution: dict, channel: str) -> str | None:
     if channel == "Website":
         return "domain:rumbo.verso.fans"
     return None
+
+
+
+def _expected_publication_binding(
+    root: pathlib.Path,
+    distribution: dict,
+    channel: str,
+    publication: dict,
+) -> tuple[str | None, str | None]:
+    if channel != "X":
+        identity = _expected_account_identity(distribution, channel)
+        return identity, DISTRIBUTION_LOCK.as_posix() if identity is not None else None
+
+    historical_identity = _expected_account_identity(distribution, "X")
+    current_identity = _current_x_identity(root)
+    if historical_identity is None or current_identity is None:
+        return None, None
+    try:
+        binding = _load_json(root, CURRENT_PROFILE_BINDING)
+        readback = binding.get("readback")
+        cutover_at = datetime.fromisoformat(readback["observed_at"].replace("Z", "+00:00"))
+        published_at = datetime.fromisoformat(publication["published_at"].replace("Z", "+00:00"))
+        if cutover_at.tzinfo is None or published_at.tzinfo is None:
+            return None, None
+    except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError):
+        return None, None
+
+    if published_at <= cutover_at:
+        return historical_identity, DISTRIBUTION_LOCK.as_posix()
+    return current_identity, CURRENT_PROFILE_BINDING.as_posix()
 
 
 def _publication_authorization_errors(root: pathlib.Path, item: dict, item_id: str, copy: str, channels: list[str]) -> list[str]:
@@ -249,7 +322,7 @@ def _publication_receipt_errors(root: pathlib.Path, item: dict, item_id: str, co
 
         if channel not in channels:
             errors.append(f"{item_id}: publication channel not in target_channels: {channel}")
-        expected_identity = _expected_account_identity(distribution, channel)
+        expected_identity, expected_binding_ref = _expected_publication_binding(root, distribution, channel, pub)
         if expected_identity is None:
             errors.append(f"{item_id}: publication account identity policy missing for channel: {channel}")
         elif pub.get("account_identity") != expected_identity:
@@ -271,7 +344,7 @@ def _publication_receipt_errors(root: pathlib.Path, item: dict, item_id: str, co
                     errors.append(f"{item_id}: publication X URL does not bind canonical handle")
         if not isinstance(pub.get("remote_id"), str) or not pub["remote_id"].strip():
             errors.append(f"{item_id}: publication remote_id required")
-        if pub.get("account_binding_ref") != DISTRIBUTION_LOCK.as_posix():
+        if pub.get("account_binding_ref") != expected_binding_ref:
             errors.append(f"{item_id}: publication account_binding_ref mismatch")
         if pub.get("readback_status") != REQUIRED_READBACK_STATUS:
             errors.append(f"{item_id}: publication readback_status must be PASS")
