@@ -1,6 +1,6 @@
 """Static regression checks for public landing retirement redirects.
 
-Run from any cwd: python -m unittest scripts/test_pr367_retired_routes.py
+Run from the repository root: python -m unittest scripts.test_pr367_retired_routes
 This file intentionally does not deploy or contact production.
 """
 import json
