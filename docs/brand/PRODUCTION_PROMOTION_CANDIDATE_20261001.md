@@ -25,14 +25,15 @@ Status: CANDIDATE / NO_GO_PENDING_EXPLICIT_PRODUCTION_AUTHORITY
 
 <!-- coderabbit-ai-generated:v1 -->
 
-<!-- coderabbit-ai-generated-section:v1:e8270497c5037fc46a9c351f2001491f9b6c2ea39d709e6a5fcc84824083eb1c -->
+<!-- coderabbit-ai-generated-section:v1:42ac034564193a0af8931f09ccdb27503258eb4fb5feb4dbb70704302fc32151 -->
 
 ## Promotion prerequisites
 
 The recorded candidate remains **NO_GO**. Its source lacks `trust-center.html` and `support.html`, both required by the current production surface watch for this SHA. Before changing the protected lock or promoting, select a candidate whose exact source contains every route and same-origin stylesheet the watch requires, including those two files. If retaining the recorded candidate, first obtain explicit approval for a policy reconciliation that defines the watched surface for that exact SHA and verifies the revised watch against the staged deployment.
 
 1. Obtain explicit production-promotion authority bound to the exact candidate SHA and production target. Verify the staged production deployment and capture the current live baseline.
-2. As one protected change, update [the production lock](production_lock_v1.json) to `AUTHORIZED` / `PROMOTION_PREPARED`, with the candidate's `application_sha`, `deployment_id` and `source_branch`, and the live baseline's `pre_transaction_application_sha` and `pre_transaction_deployment_id`. Update the [README production binding](../../README.md) in the same change to reflect the candidate SHA, deployment and target. Require a fresh `PROMOTION_PREPARED` marker on canonical issue #72 with the same release and baseline identities before running the guarded promotion.
-3. Perform immediate remote readback of the exact deployment and run the full production surface watch against the canonical domain. Require `PASS` without `SOURCE_MISSING` or `DRIFT` before recording completion. Capture the rollback receipt and coordinate the final transaction state in the protected lock, README and issue #72.
+2. As one protected change, update [the production lock](production_lock_v1.json) to `AUTHORIZED` / `PROMOTION_PREPARED`, with the candidate's `application_sha`, `deployment_id` and `source_branch`, and the live baseline's `pre_transaction_application_sha` and `pre_transaction_deployment_id`. Update the [README production binding](../../README.md) in the same change to reflect the candidate SHA, deployment and target. Require a fresh `PROMOTION_PREPARED` marker on canonical issue #72 with the same release and baseline identities before proceeding.
+3. After the protected lock change is merged and the fresh marker is in place, run only the [guarded promotion runner](production_authority_v27.md#domain-assignment-and-single-writer-boundary) from the repository root in the authorized owner session. Use the documented module invocation (`py -3 -m scripts.production_alias_transaction`) with the options for the authorized target. The runner applies the pinned staged deployment; no separate alias operation is allowed. If the runner stops or reports an unverified result, stop and follow the authority procedure.
+4. Perform immediate remote readback of the exact deployment and run the full production surface watch against the canonical domain. Require `PASS` without `SOURCE_MISSING` or `DRIFT` before recording completion. Capture the rollback receipt and coordinate the final transaction state in the protected lock, README and issue #72.
 
 <!-- /coderabbit-ai-generated:v1 -->
