@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # Use the candidate commit so its exact-SHA metadata exceptions are present before scanning its ancestry.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -31,7 +32,9 @@ jobs:
         env:
           RUMBO_PRIVACY_DENY_HASHES: ${{ secrets.RUMBO_PRIVACY_DENY_HASHES }}
           RUMBO_PRIVACY_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          RUMBO_PRIVACY_SCAN_ALL_REFS: '1'
+          # On PRs, only scan the PR head ancestry. fetch-depth:0 + --all would also
+          # pull every dirty open branch tip and fail unrelated PRs.
+          RUMBO_PRIVACY_SCAN_ALL_REFS: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '1' || '0' }}
         run: python scripts/verify_public_privacy.py
       - name: Test commercial coherence verifier
         run: python -m unittest scripts/test_verify_commercial_coherence.py

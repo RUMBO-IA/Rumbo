@@ -41,6 +41,8 @@ HTML_ROUTES = BASE_HTML_ROUTES
 # are missing from the authorized source or the live deployment.
 LEGACY_PRE_TRUST_CENTER_APPLICATION_SHAS = {
     "6eeadb84b1dd57f17c4a46891770d2425e83c742",
+    # Exact minimal release based on the current pre-Trust-Center production artifact.
+    "e4eb01402924e652f6cc28ae7f1082ab8ef3777f",
 }
 
 
