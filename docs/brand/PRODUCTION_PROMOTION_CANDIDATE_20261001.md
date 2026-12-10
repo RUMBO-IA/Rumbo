@@ -23,4 +23,4 @@ Status: CANDIDATE / NO_GO_PENDING_EXPLICIT_PRODUCTION_AUTHORITY
 - `PRODUCTION_PROMOTION=NO_GO`
 - `NEW_EXTERNAL_SPEND_USD=0`
 
-Next safe action: obtain explicit production-promotion authority bound to the exact candidate SHA and target, then promote with immediate remote readback and rollback receipt.
+Next safe action: obtain explicit production-promotion authority bound to the exact candidate SHA and target, update `application_sha` in `docs/brand/production_lock_v1.json` as part of the promotion so the scheduled production surface watch does not report false `DRIFT`, and promote with immediate remote readback and rollback receipt.
