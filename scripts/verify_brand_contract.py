@@ -4,6 +4,8 @@ import json
 import pathlib
 import re
 import sys
+from html import unescape
+from html.parser import HTMLParser
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REGISTRY_PATH = pathlib.Path("docs/brand/identity_registry_v1.json")
@@ -75,6 +77,55 @@ HUMAN_CONTROL = re.compile(
 def _normalize(text: str) -> str:
     text = text.casefold().replace("%", " percent ")
     return re.sub(r"[^a-z0-9áéíóúüñ]+", " ", text).strip()
+
+
+class _LegacyHTMLText(HTMLParser):
+    # Inline tags leave text adjacent; separate blocks must not form a claim.
+    _boundaries = {
+        "address", "article", "aside", "blockquote", "body", "br", "dd", "div",
+        "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form",
+        "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hr", "li",
+        "main", "nav", "ol", "p", "pre", "section", "table", "td", "th",
+        "title", "tr", "ul",
+    }
+    _non_text = {"script", "style"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self._ignored_tag: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in self._non_text:
+            self._ignored_tag = tag
+        elif tag in self._boundaries:
+            self.parts.append("\0")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == self._ignored_tag:
+            self._ignored_tag = None
+        elif tag in self._boundaries:
+            self.parts.append("\0")
+
+    def handle_data(self, data: str) -> None:
+        if self._ignored_tag is None:
+            self.parts.append(data)
+
+
+def _check_legacy_positioning(rel: pathlib.Path, text: str, errors: list[str]) -> None:
+    # Keep the source scan for claims in metadata as well as plain text.
+    source = _normalize(text)
+    if rel.suffix.lower() == ".html":
+        parser = _LegacyHTMLText()
+        parser.feed(text)
+        parser.close()
+        displayed = "\0".join(_normalize(part) for part in "".join(parser.parts).split("\0"))
+    else:
+        displayed = _normalize(unescape(text))
+    for legacy in FORBIDDEN_LEGACY_POSITIONING:
+        phrase = _normalize(legacy)
+        if phrase in source or phrase in displayed:
+            errors.append(f"legacy public positioning present in {rel.as_posix()}: {legacy}")
 
 
 def load_registry(root: pathlib.Path = ROOT) -> dict:
@@ -225,9 +276,7 @@ def _check_surface(
     for claim in FORBIDDEN_PUBLIC_CLAIMS:
         if _normalize(claim) in normalized:
             errors.append(f"unsupported public claim present in {rel}: {claim}")
-    for legacy in FORBIDDEN_LEGACY_POSITIONING:
-        if _normalize(legacy) in normalized:
-            errors.append(f"legacy public positioning present in {rel}: {legacy}")
+    _check_legacy_positioning(path.relative_to(root), text, errors)
 
 
 def verify(root: pathlib.Path = ROOT) -> list[str]:
@@ -270,12 +319,7 @@ def verify(root: pathlib.Path = ROOT) -> list[str]:
             if rel in legacy_seen:
                 continue
             legacy_seen.add(rel)
-            normalized = _normalize(path.read_text(encoding="utf-8-sig"))
-            for legacy in FORBIDDEN_LEGACY_POSITIONING:
-                if _normalize(legacy) in normalized:
-                    errors.append(
-                        f"legacy public positioning present in {rel.as_posix()}: {legacy}"
-                    )
+            _check_legacy_positioning(rel, path.read_text(encoding="utf-8-sig"), errors)
 
     support = texts[OPENAI_SUPPORT].casefold()
     for required_phrase in (

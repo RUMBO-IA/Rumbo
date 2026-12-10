@@ -103,6 +103,15 @@ class BrandContractTests(unittest.TestCase):
             self.assertFalse(any("privacy.html" in e and "human-control" in e for e in errors))
             self.assertFalse(any("terms.html" in e and "human-control" in e for e in errors))
 
+    def test_legacy_positioning_scan_covers_html_outside_required_surfaces(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            make_surface(root, readme=BASE_README + "\nAsk about CRM integration.")
+            (root / "extra.html").write_text("<p>Uni<em>fied</em>&nbsp;CRM</p>", encoding="utf-8")
+            errors = brand.verify(root)
+            self.assertIn("legacy public positioning present in extra.html: unified crm", errors)
+            self.assertIn("legacy public positioning present in README.md: crm integration", errors)
+
     def test_legal_pages_still_reject_unsupported_claims(self):
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td); make_surface(root)
