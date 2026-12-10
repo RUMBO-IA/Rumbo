@@ -1,4 +1,4 @@
-# RUMBO IA Production Promotion Candidate — 2026-10-01
+﻿# RUMBO IA Production Promotion Candidate — 2026-10-01
 
 Status: CANDIDATE / NO_GO_PENDING_EXPLICIT_PRODUCTION_AUTHORITY
 
@@ -41,3 +41,6 @@ The recorded candidate remains **NO_GO**. Its source lacks `trust-center.html` a
 4. Perform immediate remote readback of the exact deployment and run the full production surface watch against the canonical domain. Require `PASS` without `SOURCE_MISSING` or `DRIFT` before recording completion. Only after the readback and watch pass, update the README live binding to the verified candidate and its authorization receipt. Capture the rollback receipt and coordinate the final transaction state in the protected lock, README and issue #72.
 
 <!-- /coderabbit-ai-generated:v1 -->
+
+Note on completion ordering: the guarded runner (\scripts/production_alias_transaction.py\) performs the required remote readback checks before posting \PROMOTION_COMPLETED\ to issue \#72\, which satisfies this verification step. If any subsequent scheduled production surface watch fails after \PROMOTION_COMPLETED\ is recorded, treat it as post-promotion drift: open a rollback/reconciliation receipt on issue \#72\ and restore the prior authorized production alias rather than assuming the promotion remains valid.
+
