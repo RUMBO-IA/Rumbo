@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # Use the candidate commit so its exact-SHA metadata exceptions are present before scanning its ancestry.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -21,13 +22,19 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
+      - name: Run brand contract regression tests
+        run: python -m unittest scripts.test_verify_brand_contract
+      - name: Verify brand contract
+        run: python scripts/verify_brand_contract.py
       - name: Run privacy gate regression tests
         run: python scripts/test_verify_public_privacy.py
       - name: Verify public privacy invariants
         env:
           RUMBO_PRIVACY_DENY_HASHES: ${{ secrets.RUMBO_PRIVACY_DENY_HASHES }}
           RUMBO_PRIVACY_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          RUMBO_PRIVACY_SCAN_ALL_REFS: '1'
+          # On PRs, only scan the PR head ancestry. fetch-depth:0 + --all would also
+          # pull every dirty open branch tip and fail unrelated PRs.
+          RUMBO_PRIVACY_SCAN_ALL_REFS: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '1' || '0' }}
         run: python scripts/verify_public_privacy.py
       - name: Test commercial coherence verifier
         run: python -m unittest scripts/test_verify_commercial_coherence.py
@@ -35,3 +42,7 @@ jobs:
         run: python scripts/verify_commercial_coherence.py
       - name: Verify security headers configuration
         run: python scripts/verify_security_headers.py
+      - name: Test public control authority anchor
+        run: python -m unittest scripts.test_control_authority_anchor -v
+      - name: Verify public control authority anchor offline
+        run: python scripts/verify_control_authority_anchor.py --anchor docs/control-authority-anchor-v1.json --offline
