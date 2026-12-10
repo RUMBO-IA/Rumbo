@@ -39,8 +39,8 @@ jobs:
         run: python scripts/verify_public_privacy.py
       # Run secret-free public privacy invariants on pull requests so untrusted PR code
       # never receives the private deny-list secret while still blocking public leaks.
-      - name: Verify public privacy invariants (PR public-only)
-        if: ${{ github.event_name == 'pull_request' }}
+      - name: Verify public privacy invariants (PR and non-main push public-only)
+        if: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
         env:
           RUMBO_PRIVACY_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python scripts/verify_public_privacy.py --public-only
