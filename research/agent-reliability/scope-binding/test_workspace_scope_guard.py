@@ -243,5 +243,29 @@ class WorkspaceScopeGuardTests(unittest.TestCase):
         )
 
 
+    def test_double_slash_posix_paths_remain_case_sensitive(self):
+        self.assertNotEqual(
+            MOD.normalize_path("//tmp/Project"),
+            MOD.normalize_path("//tmp/project"),
+        )
+
+    def test_unc_parent_traversal_crossing_share_root_is_rejected(self):
+        self.assertEqual("", MOD.normalize_path(r"\\SERVER\Share\..\Other"))
+        self.assertNotEqual(
+            MOD.normalize_path(r"\\SERVER\Share\..\Other"),
+            MOD.normalize_path(r"\\server\other"),
+        )
+
+    def test_windows_paths_do_not_full_casefold_sharp_s(self):
+        self.assertNotEqual(
+            MOD.normalize_path(r"\\server\share\straße"),
+            MOD.normalize_path(r"\\server\share\strasse"),
+        )
+        self.assertNotEqual(
+            MOD.normalize_path(r"C:\Work\straße"),
+            MOD.normalize_path(r"C:\Work\strasse"),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
