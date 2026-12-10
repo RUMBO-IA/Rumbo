@@ -7,7 +7,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'sha256-JYugNwFi/uy8GX2Wr84YKL/ciF497MC4y1fvoqGf8Tc='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; media-src 'none'; worker-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests"
+          "value": "default-src 'self'; script-src 'self' https://cdn-cookieyes.com https://challenges.cloudflare.com https://static.cloudflareinsights.com 'sha256-JYugNwFi/uy8GX2Wr84YKL/ciF497MC4y1fvoqGf8Tc='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn-cookieyes.com; font-src 'self' data:; connect-src 'self' https://*.cookieyes.com https://cdn-cookieyes.com https://arsogtofweecxsvxuwxf.supabase.co https://challenges.cloudflare.com https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; object-src 'none'; media-src 'none'; worker-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests"
         },
         {
           "key": "X-Content-Type-Options",
@@ -36,10 +36,78 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/es",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/apps/landing-publica",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/apps/landing-publica/index.html",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/apps/landing-publica/index-en-openai",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/apps/landing-publica/index-en-openai.html",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/apps/landing-publica/index-es",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/apps/landing-publica/index-es.html",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/apps/landing-publica/privacy",
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/apps/landing-publica/privacy.html",
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/apps/landing-publica/terms",
+      "destination": "/terms",
+      "permanent": true
+    },
+    {
+      "source": "/apps/landing-publica/terms.html",
+      "destination": "/terms",
+      "permanent": true
+    }
+  ],
   "git": {
     "deploymentEnabled": {
       "main": false,
-      "probe/vercel-git-block-*": false
+      "probe/vercel-git-block-*": false,
+      "bootstrap/*": false,
+      "ops/*": false,
+      "research/*": false,
+      "oss/*": false,
+      "recovery/*": false,
+      "test/*": false,
+      "fix/control-authority-*": false,
+      "fix/authority-*": false,
+      "fix/privacy-*": false,
+      "fix/qug-*": false,
+      "feat/community-*": false
     }
   }
 }

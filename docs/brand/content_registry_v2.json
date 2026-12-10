@@ -193,6 +193,10 @@
     "publication_observation_ledger_ref": "docs/brand/content_publication_observations_v1.json",
     "publication_receipt_v2_schema_ref": "docs/brand/CONTENT_PUBLICATION_RECEIPT_SCHEMA_V2.json",
     "observations_grant_authority": false,
-    "observations_promote_state": false
+    "observations_promote_state": false,
+    "current_profile_binding_ref": "docs/brand/current_social_profile_binding_v1.json",
+    "current_profile_binding_schema_ref": "docs/brand/current_social_profile_binding_schema_v1.json",
+    "observations_use_historical_distribution_binding": true,
+    "observations_use_current_profile_binding_after_cutover": true
   }
 }
