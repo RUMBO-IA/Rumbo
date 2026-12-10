@@ -4,6 +4,8 @@ import json
 import pathlib
 import re
 import sys
+from html import unescape
+from html.parser import HTMLParser
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REGISTRY_PATH = pathlib.Path("docs/brand/identity_registry_v1.json")
@@ -35,6 +37,7 @@ SECONDARY_REQUIRED = (
 )
 SECONDARY_README = pathlib.Path("apps/landing-publica/README.md")
 PUBLIC_GLOBS = ("apps/landing-publica/*.html",)
+LEGACY_POSITIONING_GLOBS = ("*.html", "apps/landing-publica/*.html")
 HUMAN_CONTROL_EXEMPT_NAMES = {
     "privacy.html",
     "terms.html",
@@ -51,6 +54,19 @@ FORBIDDEN_PUBLIC_CLAIMS = (
     "100% secure", "guaranteed roi", "roi guaranteed",
     "guaranteed revenue", "fully autonomous",
 )
+FORBIDDEN_LEGACY_POSITIONING = (
+    "human-controlled ai crm",
+    "ai crm and automation",
+    "unified crm",
+    "crm integration",
+    "crm unificado",
+    "integración de crm",
+    "integracion de crm",
+    "integración y sincronización de crm",
+    "integracion y sincronizacion de crm",
+    "integración y sincronizacion de crm",
+    "integracion y sincronización de crm",
+)
 FORBIDDEN_ALIASES = ("Rumbo AI", "RUMBO.AI", "RumboIA")
 HUMAN_CONTROL = re.compile(
     r"human[- ]controlled|human control|control humano|persona aprobando|una persona aprueba",
@@ -63,14 +79,85 @@ def _normalize(text: str) -> str:
     return re.sub(r"[^a-z0-9áéíóúüñ]+", " ", text).strip()
 
 
-def _contains_alias(text: str, alias: str) -> bool:
-    """Match rendered public aliases, not emphasis delimiters or embedded handles."""
-    rendered = re.sub(
+class _LegacyHTMLText(HTMLParser):
+    # Inline tags leave text adjacent; separate blocks must not form a claim.
+    _boundaries = {
+        "address", "article", "aside", "blockquote", "body", "br", "dd", "details", "div",
+        "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form",
+        "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hr", "li",
+        "main", "nav", "ol", "p", "pre", "section", "summary", "table", "td", "th",
+        "title", "tr", "ul",
+    }
+    _non_text = {"script", "style"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.metadata: list[str] = []
+        self._ignored_tag: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in self._non_text:
+            self._ignored_tag = tag
+            return
+        if self._ignored_tag is not None:
+            return
+        if tag in self._boundaries:
+            self.parts.append("\0")
+
+        # HTMLParser already decodes character references in attribute values.
+        for name, value in attrs:
+            if value is not None and (
+                name in {"alt", "aria-label", "title"} or (tag == "meta" and name == "content")
+            ):
+                self.metadata.append(value)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == self._ignored_tag:
+            self._ignored_tag = None
+        elif tag in self._boundaries:
+            self.parts.append("\0")
+
+    def handle_data(self, data: str) -> None:
+        if self._ignored_tag is None:
+            self.parts.append(data)
+
+
+def _strip_markdown_emphasis(text: str) -> str:
+    return re.sub(
         r"(?<!\\)(\*{1,3}|_{1,3})(?=\S)(.+?)(?<=\S)\1",
         r"\2",
         text,
         flags=re.DOTALL,
     )
+
+
+def _check_legacy_positioning(rel: pathlib.Path, text: str, errors: list[str]) -> None:
+    if rel.suffix.lower() == ".html":
+        parser = _LegacyHTMLText()
+        parser.feed(text)
+        parser.close()
+        # Scan each text block and metadata value separately.
+        displayed = "".join(parser.parts).split("\0") + parser.metadata
+    else:
+        displayed = [unescape(_strip_markdown_emphasis(text))]
+    normalized = [_normalize(part) for part in displayed]
+    for legacy in FORBIDDEN_LEGACY_POSITIONING:
+        phrase = _normalize(legacy)
+        if any(phrase in part for part in normalized):
+            errors.append(f"legacy public positioning present in {rel.as_posix()}: {legacy}")
+    if rel == OPENAI_SUPPORT:
+        for legacy in (
+            "ai crm and automation for small businesses",
+            "one operating layer for customer work",
+        ):
+            if any(legacy in part for part in normalized):
+                errors.append(f"openai-support contains legacy CRM-only semantic: {legacy}")
+
+
+def _contains_alias(text: str, alias: str) -> bool:
+    """Match rendered public aliases, not emphasis delimiters or embedded handles."""
+    rendered = _strip_markdown_emphasis(text)
     token_pattern = rf"(?<![A-Za-z0-9@_]){re.escape(alias)}(?![A-Za-z0-9_])"
     return re.search(token_pattern, rendered, flags=re.IGNORECASE) is not None
 
@@ -238,6 +325,7 @@ def _check_surface(
     for claim in FORBIDDEN_PUBLIC_CLAIMS:
         if _normalize(claim) in normalized:
             errors.append(f"unsupported public claim present in {rel}: {claim}")
+    _check_legacy_positioning(path.relative_to(root), text, errors)
 
 
 def verify(root: pathlib.Path = ROOT) -> list[str]:
@@ -260,7 +348,9 @@ def verify(root: pathlib.Path = ROOT) -> list[str]:
     if errors:
         return errors
 
+    legacy_seen: set[pathlib.Path] = set()
     for path in _public_surfaces(root):
+        legacy_seen.add(path.relative_to(root))
         require_human_control = path.name.casefold() not in HUMAN_CONTROL_EXEMPT_NAMES
         _check_surface(
             root,
@@ -270,6 +360,16 @@ def verify(root: pathlib.Path = ROOT) -> list[str]:
             errors,
             require_human_control=require_human_control,
         )
+
+    for pattern in LEGACY_POSITIONING_GLOBS:
+        for path in sorted(root.glob(pattern)):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(root)
+            if rel in legacy_seen:
+                continue
+            legacy_seen.add(rel)
+            _check_legacy_positioning(rel, path.read_text(encoding="utf-8-sig"), errors)
 
     support = texts[OPENAI_SUPPORT].casefold()
     for required_phrase in (
@@ -281,12 +381,6 @@ def verify(root: pathlib.Path = ROOT) -> list[str]:
     ):
         if required_phrase not in support:
             errors.append(f"openai-support missing current brand semantic: {required_phrase}")
-    for legacy_phrase in (
-        "ai crm and automation for small businesses",
-        "one operating layer for customer work",
-    ):
-        if legacy_phrase in support:
-            errors.append(f"openai-support contains legacy CRM-only semantic: {legacy_phrase}")
 
     primary = texts[PRIMARY]
     primary_low = primary.casefold()
