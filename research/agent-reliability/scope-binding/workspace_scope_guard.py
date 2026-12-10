@@ -83,6 +83,20 @@ def normalize_path(value: str) -> str:
         normalized = normalized.rstrip("/")
     return normalized
 
+def _has_invalid_path(values: Any) -> bool:
+    if isinstance(values, list):
+        items = values
+    elif values is None:
+        return False
+    else:
+        items = [values]
+    for v in items:
+        raw = str(v).strip()
+        if raw and not normalize_path(raw):
+            return True
+    return False
+
+
 def _normalized_list(values: Any) -> list[str]:
     if not isinstance(values, list):
         return []
@@ -123,6 +137,20 @@ def validate_workspace_scope(receipt: dict[str, Any]) -> list[str]:
     authority = receipt.get("scope_authority")
     if not isinstance(authority, dict):
         return ["SCOPE_AUTHORITY_REQUIRED"]
+
+    path_sources = (
+        authority.get("project_root"),
+        authority.get("resolved_cwd"),
+        authority.get("resolved_workspace_roots"),
+        authority.get("allowed_auxiliary_roots"),
+        authority.get("required_writable_roots"),
+        receipt.get("session_meta_cwd"),
+        receipt.get("first_turn_cwd"),
+        receipt.get("workspace_roots"),
+        receipt.get("writable_roots"),
+    )
+    if any(_has_invalid_path(src) for src in path_sources):
+        errors.append("INVALID_PATH_NORMALIZATION")
 
     expected = _authority_values(authority)
     expected_roots = set(expected["workspace_roots"])

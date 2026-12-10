@@ -267,5 +267,20 @@ class WorkspaceScopeGuardTests(unittest.TestCase):
         )
 
 
+    def test_both_authority_and_observed_rejected_unc_roots_fail_closed(self):
+        receipt = clean_receipt()
+        receipt["scope_authority"].update({
+            "resolved_workspace_roots": [r"\\trusted\share\..\project-b"],
+            "required_writable_roots": [r"\\trusted\share\..\project-b"],
+        })
+        receipt.update({
+            "workspace_roots": [r"\\foreign\other\..\project-a"],
+            "writable_roots": [r"\\foreign\other\..\project-a"],
+        })
+        result = MOD.evaluate_workspace_scope(receipt)
+        self.assertFalse(result["ok"])
+        self.assertIn("INVALID_PATH_NORMALIZATION", result["errors"])
+
+
 if __name__ == "__main__":
     unittest.main()
