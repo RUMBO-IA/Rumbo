@@ -287,30 +287,42 @@ def commit_metadata_violations(commit_ref: str, deny: set[str]) -> list[str]:
     return violations
 
 
-def main() -> int:
-    raw_hashes = os.environ.get("RUMBO_PRIVACY_DENY_HASHES", "")
-    deny = {h.strip().lower() for h in raw_hashes.split(",") if h.strip()}
-    if not deny:
-        print("PRIVACY_GATE_FAIL: private deny-hash set is missing")
-        return 2
-    if any(not re.fullmatch(r"[0-9a-f]{64}", h) for h in deny):
-        print("PRIVACY_GATE_FAIL: deny-hash set is malformed")
-        return 3
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    public_only = "--public-only" in args
+    deny: set[str] = set()
+    if not public_only:
+        raw_hashes = os.environ.get("RUMBO_PRIVACY_DENY_HASHES", "")
+        deny = {h.strip().lower() for h in raw_hashes.split(",") if h.strip()}
+        if not deny:
+            print("PRIVACY_GATE_FAIL: private deny-hash set is missing")
+            return 2
+        if any(not re.fullmatch(r"[0-9a-f]{64}", h) for h in deny):
+            print("PRIVACY_GATE_FAIL: deny-hash set is malformed")
+            return 3
 
     violations: list[str] = []
+    rejected_symlinks: set[str] = set()
 
     # Every reachable commit is public history. On CI, scan the selected commit and
     # every fetched public ref so a stale or side branch cannot retain private metadata.
-    for commit_ref in metadata_scan_refs():
-        violations.extend(commit_metadata_violations(commit_ref, deny))
+    if not public_only:
+        for commit_ref in metadata_scan_refs():
+            violations.extend(commit_metadata_violations(commit_ref, deny))
     for path in tracked_files():
+        relpath = path.relative_to(ROOT).as_posix()
+        # A tracked symlink can point outside the candidate checkout. Never
+        # dereference candidate-controlled links in a secret-bearing scan.
+        if path.is_symlink():
+            rejected_symlinks.add(relpath)
+            violations.append(f"{relpath}:symlink-not-allowed")
+            continue
         text = text_of(path)
         if text is None:
             continue
-        relpath = path.relative_to(ROOT).as_posix()
         if text_has_unapproved_email(text):
             violations.append(f"{relpath}:unapproved-email")
-        if text_has_denied_value(text, deny):
+        if not public_only and text_has_denied_value(text, deny):
             lines = denied_value_line_numbers(text, deny)
             if lines:
                 violations.extend(f"{relpath}:denied-value:line-{line}" for line in lines)
@@ -319,20 +331,21 @@ def main() -> int:
         if text_has_direct_person_profile(text):
             violations.append(f"{relpath}:direct-person-profile")
 
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    founder = re.search(r"(?ms)^## Founder\s*$\s*^([^\r\n]+)", readme)
-    if not founder or founder.group(1).strip() != PUBLIC_NAME:
-        violations.append("README.md:founder-attribution")
-
-    index = (ROOT / "index.html").read_text(encoding="utf-8")
-    footer = re.search(r"Fundador:\s*([^<]+)", index)
-    if not footer or footer.group(1).strip() != PUBLIC_NAME:
-        violations.append("index.html:founder-attribution")
-
-    landing_en = (ROOT / "apps/landing-publica/index-en-openai.html").read_text(encoding="utf-8")
-    landing_founder = re.search(r"RUMBO IA is developed by\s+([^<\r\n]+)", landing_en)
-    if not landing_founder or landing_founder.group(1).strip() != PUBLIC_NAME:
-        violations.append("apps/landing-publica/index-en-openai.html:founder-attribution")
+    attribution_checks = (
+        ("README.md", r"(?ms)^## Founder\s*$\s*^([^\r\n]+)"),
+        ("index.html", r"Fundador:\s*([^<]+)"),
+        ("apps/landing-publica/index-en-openai.html", r"RUMBO IA is developed by\s+([^<\r\n]+)"),
+    )
+    for relpath, pattern in attribution_checks:
+        target = ROOT / relpath
+        if relpath in rejected_symlinks or target.is_symlink():
+            if relpath not in rejected_symlinks:
+                violations.append(f"{relpath}:symlink-not-allowed")
+            continue
+        content = target.read_text(encoding="utf-8")
+        found = re.search(pattern, content)
+        if not found or found.group(1).strip() != PUBLIC_NAME:
+            violations.append(f"{relpath}:founder-attribution")
 
     if violations:
         print(f"PRIVACY_GATE_FAIL: {len(violations)} public-surface violation(s)")
