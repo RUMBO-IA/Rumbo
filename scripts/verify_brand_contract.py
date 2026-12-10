@@ -4,13 +4,32 @@ import json
 import pathlib
 import re
 import sys
+from html import unescape
+from html.parser import HTMLParser
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REGISTRY_PATH = pathlib.Path("docs/brand/identity_registry_v1.json")
 PRODUCTION_LOCK_PATH = pathlib.Path("docs/brand/production_lock_v1.json")
 DISTRIBUTION_LOCK_PATH = pathlib.Path("docs/brand/distribution_lock_v1.json")
 PRIMARY = pathlib.Path("index.html")
+OPENAI_SUPPORT = pathlib.Path("openai-support.html")
 README = pathlib.Path("README.md")
+TRUST_REQUIRED = (
+    pathlib.Path("privacy.html"),
+    pathlib.Path("terms.html"),
+    pathlib.Path("refund.html"),
+    pathlib.Path("security.html"),
+    pathlib.Path("support.html"),
+    pathlib.Path("trust-center.html"),
+    pathlib.Path("processing-terms.html"),
+    pathlib.Path("subprocessors.html"),
+    pathlib.Path("retention.html"),
+    pathlib.Path("responsible-ai.html"),
+    pathlib.Path("incident-response.html"),
+    pathlib.Path("continuity.html"),
+    pathlib.Path("support-policy.html"),
+    pathlib.Path("status.html"),
+)
 SECONDARY_REQUIRED = (
     pathlib.Path("apps/landing-publica/index.html"),
     pathlib.Path("apps/landing-publica/index-es.html"),
@@ -18,15 +37,35 @@ SECONDARY_REQUIRED = (
 )
 SECONDARY_README = pathlib.Path("apps/landing-publica/README.md")
 PUBLIC_GLOBS = ("apps/landing-publica/*.html",)
-LEGAL_EXEMPT_NAMES = {"privacy.html", "terms.html"}
+LEGACY_POSITIONING_GLOBS = ("*.html", "apps/landing-publica/*.html")
+HUMAN_CONTROL_EXEMPT_NAMES = {
+    "privacy.html",
+    "terms.html",
+    "refund.html",
+    "processing-terms.html",
+    "subprocessors.html",
+    "retention.html",
+}
 
 REQUIRED_PRIMARY_COLORS = {
-    "#080c12", "#101722", "#141e2c", "#263246", "#f7f9fc",
-    "#9aa8ba", "#ff7a45", "#63ddb0", "#7aa7ff", "#ff7b88",
+    "#171918", "#f2efe7", "#e66a2c", "#54788a",
 }
 FORBIDDEN_PUBLIC_CLAIMS = (
     "100% secure", "guaranteed roi", "roi guaranteed",
     "guaranteed revenue", "fully autonomous",
+)
+FORBIDDEN_LEGACY_POSITIONING = (
+    "human-controlled ai crm",
+    "ai crm and automation",
+    "unified crm",
+    "crm integration",
+    "crm unificado",
+    "integración de crm",
+    "integracion de crm",
+    "integración y sincronización de crm",
+    "integracion y sincronizacion de crm",
+    "integración y sincronizacion de crm",
+    "integracion y sincronización de crm",
 )
 FORBIDDEN_ALIASES = ("Rumbo AI", "RUMBO.AI", "RumboIA")
 HUMAN_CONTROL = re.compile(
@@ -38,6 +77,89 @@ HUMAN_CONTROL = re.compile(
 def _normalize(text: str) -> str:
     text = text.casefold().replace("%", " percent ")
     return re.sub(r"[^a-z0-9áéíóúüñ]+", " ", text).strip()
+
+
+class _LegacyHTMLText(HTMLParser):
+    # Inline tags leave text adjacent; separate blocks must not form a claim.
+    _boundaries = {
+        "address", "article", "aside", "blockquote", "body", "br", "dd", "details", "div",
+        "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form",
+        "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hr", "li",
+        "main", "nav", "ol", "p", "pre", "section", "summary", "table", "td", "th",
+        "title", "tr", "ul",
+    }
+    _non_text = {"script", "style"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.metadata: list[str] = []
+        self._ignored_tag: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in self._non_text:
+            self._ignored_tag = tag
+            return
+        if self._ignored_tag is not None:
+            return
+        if tag in self._boundaries:
+            self.parts.append("\0")
+
+        # HTMLParser already decodes character references in attribute values.
+        for name, value in attrs:
+            if value is not None and (
+                name in {"alt", "aria-label", "title"} or (tag == "meta" and name == "content")
+            ):
+                self.metadata.append(value)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == self._ignored_tag:
+            self._ignored_tag = None
+        elif tag in self._boundaries:
+            self.parts.append("\0")
+
+    def handle_data(self, data: str) -> None:
+        if self._ignored_tag is None:
+            self.parts.append(data)
+
+
+def _strip_markdown_emphasis(text: str) -> str:
+    return re.sub(
+        r"(?<!\\)(\*{1,3}|_{1,3})(?=\S)(.+?)(?<=\S)\1",
+        r"\2",
+        text,
+        flags=re.DOTALL,
+    )
+
+
+def _check_legacy_positioning(rel: pathlib.Path, text: str, errors: list[str]) -> None:
+    if rel.suffix.lower() == ".html":
+        parser = _LegacyHTMLText()
+        parser.feed(text)
+        parser.close()
+        # Scan each text block and metadata value separately.
+        displayed = "".join(parser.parts).split("\0") + parser.metadata
+    else:
+        displayed = [unescape(_strip_markdown_emphasis(text))]
+    normalized = [_normalize(part) for part in displayed]
+    for legacy in FORBIDDEN_LEGACY_POSITIONING:
+        phrase = _normalize(legacy)
+        if any(phrase in part for part in normalized):
+            errors.append(f"legacy public positioning present in {rel.as_posix()}: {legacy}")
+    if rel == OPENAI_SUPPORT:
+        for legacy in (
+            "ai crm and automation for small businesses",
+            "one operating layer for customer work",
+        ):
+            if any(legacy in part for part in normalized):
+                errors.append(f"openai-support contains legacy CRM-only semantic: {legacy}")
+
+
+def _contains_alias(text: str, alias: str) -> bool:
+    """Match rendered public aliases, not emphasis delimiters or embedded handles."""
+    rendered = _strip_markdown_emphasis(text)
+    token_pattern = rf"(?<![A-Za-z0-9@_]){re.escape(alias)}(?![A-Za-z0-9_])"
+    return re.search(token_pattern, rendered, flags=re.IGNORECASE) is not None
 
 
 def load_registry(root: pathlib.Path = ROOT) -> dict:
@@ -90,6 +212,21 @@ def load_production_lock(root: pathlib.Path = ROOT) -> dict:
     deployment_id = data.get("deployment_id")
     if not isinstance(deployment_id, str) or re.fullmatch(r"dpl_[A-Za-z0-9]+", deployment_id) is None:
         raise ValueError("production lock deployment_id invalid")
+    source_branch = data.get("source_branch")
+    if not isinstance(source_branch, str) or re.fullmatch(r"[A-Za-z0-9._/-]+", source_branch) is None:
+        raise ValueError("production lock source_branch invalid")
+    transaction_state = data.get("transaction_state")
+    if transaction_state not in {"PROMOTION_PREPARED", "PROMOTION_ROLLBACK_STARTED", "PROMOTION_COMPLETED", "RECONCILED"}:
+        raise ValueError("production lock transaction_state invalid")
+    if transaction_state != "RECONCILED":
+        baseline_sha = data.get("pre_transaction_application_sha")
+        if not isinstance(baseline_sha, str) or re.fullmatch(r"[0-9a-f]{40}", baseline_sha) is None:
+            raise ValueError("production lock pre_transaction_application_sha must be lowercase 40-hex")
+        baseline_deployment = data.get("pre_transaction_deployment_id")
+        if not isinstance(baseline_deployment, str) or re.fullmatch(r"dpl_[A-Za-z0-9]+", baseline_deployment) is None:
+            raise ValueError("production lock pre_transaction_deployment_id invalid")
+        if baseline_sha == app_sha or baseline_deployment == deployment_id:
+            raise ValueError("production lock baseline must differ from the release target")
     domain = data.get("domain")
     if not isinstance(domain, str) or re.fullmatch(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,}", domain) is None:
         raise ValueError("production lock domain invalid")
@@ -152,7 +289,7 @@ def _read_required(root: pathlib.Path, rel: pathlib.Path, errors: list[str]) -> 
 
 
 def _public_surfaces(root: pathlib.Path) -> list[pathlib.Path]:
-    rels = [PRIMARY, README, *SECONDARY_REQUIRED, SECONDARY_README]
+    rels = [PRIMARY, OPENAI_SUPPORT, README, *TRUST_REQUIRED, *SECONDARY_REQUIRED, SECONDARY_README]
     seen = set(rels)
     for pattern in PUBLIC_GLOBS:
         for path in sorted(root.glob(pattern)):
@@ -180,14 +317,15 @@ def _check_surface(
     if require_human_control and not HUMAN_CONTROL.search(text):
         errors.append(f"human-control positioning missing: {rel}")
     for alias in FORBIDDEN_ALIASES:
-        if alias.casefold() in low:
+        if _contains_alias(text, alias):
             errors.append(f"non-canonical public alias present in {rel}: {alias}")
     for denied in registry["non_canonical"]:
-        if denied.casefold() in low:
+        if _contains_alias(text, denied):
             errors.append(f"non-canonical brand present in {rel}: {denied}")
     for claim in FORBIDDEN_PUBLIC_CLAIMS:
         if _normalize(claim) in normalized:
             errors.append(f"unsupported public claim present in {rel}: {claim}")
+    _check_legacy_positioning(path.relative_to(root), text, errors)
 
 
 def verify(root: pathlib.Path = ROOT) -> list[str]:
@@ -205,13 +343,15 @@ def verify(root: pathlib.Path = ROOT) -> list[str]:
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         return [f"distribution lock invalid: {exc}"]
 
-    required = [PRIMARY, README, *SECONDARY_REQUIRED, SECONDARY_README]
+    required = [PRIMARY, OPENAI_SUPPORT, README, *TRUST_REQUIRED, *SECONDARY_REQUIRED, SECONDARY_README]
     texts = {rel: _read_required(root, rel, errors) for rel in required}
     if errors:
         return errors
 
+    legacy_seen: set[pathlib.Path] = set()
     for path in _public_surfaces(root):
-        require_human_control = path.name.casefold() not in LEGAL_EXEMPT_NAMES
+        legacy_seen.add(path.relative_to(root))
+        require_human_control = path.name.casefold() not in HUMAN_CONTROL_EXEMPT_NAMES
         _check_surface(
             root,
             path,
@@ -221,8 +361,32 @@ def verify(root: pathlib.Path = ROOT) -> list[str]:
             require_human_control=require_human_control,
         )
 
+    for pattern in LEGACY_POSITIONING_GLOBS:
+        for path in sorted(root.glob(pattern)):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(root)
+            if rel in legacy_seen:
+                continue
+            legacy_seen.add(rel)
+            _check_legacy_positioning(rel, path.read_text(encoding="utf-8-sig"), errors)
+
+    support = texts[OPENAI_SUPPORT].casefold()
+    for required_phrase in (
+        "operational ai systems",
+        "revenue recovery",
+        "agent reliability",
+        "guardian",
+        "human control",
+    ):
+        if required_phrase not in support:
+            errors.append(f"openai-support missing current brand semantic: {required_phrase}")
+
     primary = texts[PRIMARY]
-    missing_colors = sorted(color for color in REQUIRED_PRIMARY_COLORS if color not in primary.casefold())
+    primary_low = primary.casefold()
+    if "vista candidata" in primary_low:
+        errors.append("primary site contains stale candidate wording that denies current production")
+    missing_colors = sorted(color for color in REQUIRED_PRIMARY_COLORS if color not in primary_low)
     if missing_colors:
         errors.append(f"primary site missing canonical colors: {missing_colors}")
     if "datos simulados" not in primary.casefold() and "demo" not in primary.casefold():
@@ -231,6 +395,16 @@ def verify(root: pathlib.Path = ROOT) -> list[str]:
     readme = texts[README].casefold()
     if "main" not in readme or "production" not in readme:
         errors.append("README must preserve main-vs-production release posture")
+    for required_phrase in ("operational ai systems", "revenue recovery", "agent reliability", "guardian"):
+        if required_phrase not in readme:
+            errors.append(f"README missing current brand semantic: {required_phrase}")
+    for legacy_phrase in (
+        "human-controlled ai crm and automation for small businesses in latin america",
+        "human-controlled ai crm and workflow automation for small businesses in latin america",
+        "helps small businesses organize customer conversations",
+    ):
+        if legacy_phrase in readme:
+            errors.append("README contains legacy CRM/LATAM positioning")
     for field in ("domain", "application_sha", "deployment_id"):
         value = str(production_lock[field]).casefold()
         if value not in readme:
