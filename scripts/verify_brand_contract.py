@@ -63,6 +63,18 @@ def _normalize(text: str) -> str:
     return re.sub(r"[^a-z0-9áéíóúüñ]+", " ", text).strip()
 
 
+def _contains_alias(text: str, alias: str) -> bool:
+    """Match rendered public aliases, not emphasis delimiters or embedded handles."""
+    rendered = re.sub(
+        r"(?<!\\)(\*{1,3}|_{1,3})(?=\S)(.+?)(?<=\S)\1",
+        r"\2",
+        text,
+        flags=re.DOTALL,
+    )
+    token_pattern = rf"(?<![A-Za-z0-9@_]){re.escape(alias)}(?![A-Za-z0-9_])"
+    return re.search(token_pattern, rendered, flags=re.IGNORECASE) is not None
+
+
 def load_registry(root: pathlib.Path = ROOT) -> dict:
     path = root / REGISTRY_PATH
     if not path.is_file():
@@ -113,6 +125,21 @@ def load_production_lock(root: pathlib.Path = ROOT) -> dict:
     deployment_id = data.get("deployment_id")
     if not isinstance(deployment_id, str) or re.fullmatch(r"dpl_[A-Za-z0-9]+", deployment_id) is None:
         raise ValueError("production lock deployment_id invalid")
+    source_branch = data.get("source_branch")
+    if not isinstance(source_branch, str) or re.fullmatch(r"[A-Za-z0-9._/-]+", source_branch) is None:
+        raise ValueError("production lock source_branch invalid")
+    transaction_state = data.get("transaction_state")
+    if transaction_state not in {"PROMOTION_PREPARED", "PROMOTION_ROLLBACK_STARTED", "PROMOTION_COMPLETED", "RECONCILED"}:
+        raise ValueError("production lock transaction_state invalid")
+    if transaction_state != "RECONCILED":
+        baseline_sha = data.get("pre_transaction_application_sha")
+        if not isinstance(baseline_sha, str) or re.fullmatch(r"[0-9a-f]{40}", baseline_sha) is None:
+            raise ValueError("production lock pre_transaction_application_sha must be lowercase 40-hex")
+        baseline_deployment = data.get("pre_transaction_deployment_id")
+        if not isinstance(baseline_deployment, str) or re.fullmatch(r"dpl_[A-Za-z0-9]+", baseline_deployment) is None:
+            raise ValueError("production lock pre_transaction_deployment_id invalid")
+        if baseline_sha == app_sha or baseline_deployment == deployment_id:
+            raise ValueError("production lock baseline must differ from the release target")
     domain = data.get("domain")
     if not isinstance(domain, str) or re.fullmatch(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,}", domain) is None:
         raise ValueError("production lock domain invalid")
@@ -203,10 +230,10 @@ def _check_surface(
     if require_human_control and not HUMAN_CONTROL.search(text):
         errors.append(f"human-control positioning missing: {rel}")
     for alias in FORBIDDEN_ALIASES:
-        if alias.casefold() in low:
+        if _contains_alias(text, alias):
             errors.append(f"non-canonical public alias present in {rel}: {alias}")
     for denied in registry["non_canonical"]:
-        if denied.casefold() in low:
+        if _contains_alias(text, denied):
             errors.append(f"non-canonical brand present in {rel}: {denied}")
     for claim in FORBIDDEN_PUBLIC_CLAIMS:
         if _normalize(claim) in normalized:

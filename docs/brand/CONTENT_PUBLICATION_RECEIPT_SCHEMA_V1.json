@@ -91,7 +91,7 @@
             "const": "PASS"
           },
           "account_binding_ref": {
-            "const": "docs/brand/distribution_lock_v1.json"
+            "enum": ["docs/brand/distribution_lock_v1.json", "docs/brand/current_social_profile_binding_v1.json"]
           },
           "account_identity": {
             "type": "string",
