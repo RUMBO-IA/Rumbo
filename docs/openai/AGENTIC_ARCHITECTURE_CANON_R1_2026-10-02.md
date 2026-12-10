@@ -74,6 +74,7 @@ RUMBO therefore adopts the following rule:
 4. **Control-plane governance already exists elsewhere in RUMBO.**
    - Existing RUMBO control-plane work enforces fail-closed authority, receipts, continuity, replay protection, and explicit NO_GO states.
    - Existing public authority anchor material is present under `docs/control-authority-anchor-v1.json`.
+   - Authority conflict note: any mismatch between the protected anchor and the runtime's reported `canonical_sha` prohibits automatic promotion until explicitly reconciled; keep `PRODUCTION=NO_GO` while unresolved.
 
 5. **Plugin/skill publication is a separate plane.**
    - PR #96 records a skills-only Agent Reliability package and explicitly does not equate publication state, directory visibility, consumer execution, merge, or production.

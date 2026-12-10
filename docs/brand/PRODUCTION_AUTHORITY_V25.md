@@ -19,7 +19,7 @@ Later #72 receipts V44/V45 classify post-V43 deployments, including `dpl_Dua7MUa
 
 Historical V22/V23 receipts remain immutable evidence of what those executions observed and did, but their claims that `dpl_Dua7MUambPmzntbFhDCFEmNoQodT` was the authorized production target are superseded by the higher-authority #72 registry record.
 
-Current social/profile reconciliation is governed by `SOCIAL_AUTHORITY_V25.md` and `distribution_lock_v2.json`. Historical V24/v1 compatibility state remains evidence only and does not override fresh provider readback.
+Current social/profile reconciliation is governed by `SOCIAL_AUTHORITY_V25.md` and `distribution_lock_v2.json`. Note on release-gate boundary: the automated content contract verifier (`scripts/verify_content_contract.py`) still enforces `distribution_lock_v1.json` for review-chain gating until an explicit gate migration updates it; historical V24/v1 compatibility state remains evidence only and does not override fresh provider readback.
 
 ## Current social boundary
 
