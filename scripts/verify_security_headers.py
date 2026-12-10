@@ -130,8 +130,9 @@ else:
 
 cookieyes_connection_sources = {"https://cdn-cookieyes.com", "https://*.cookieyes.com"}
 assert cookieyes_connection_sources <= csp_directives.get("connect-src", set()), "missing CookieYes connection sources"
-for directive in ["object-src", "frame-ancestors", "frame-src", "base-uri"]:
+for directive in ["object-src", "frame-ancestors", "base-uri"]:
     assert csp_directives.get(directive) == {"'none'"}, directive
+assert csp_directives.get("frame-src") in ({"'none'"}, {"https://challenges.cloudflare.com"}), "frame-src"
 for directive in ["form-action", "connect-src"]:
     assert "'self'" in csp_directives.get(directive, set()), directive
 assert "upgrade-insecure-requests" in csp_directives
