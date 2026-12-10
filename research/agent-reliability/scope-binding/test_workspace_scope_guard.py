@@ -282,5 +282,16 @@ class WorkspaceScopeGuardTests(unittest.TestCase):
         self.assertIn("INVALID_PATH_NORMALIZATION", result["errors"])
 
 
+    def test_windows_unc_mixed_separators_normalize_equally(self):
+        self.assertEqual(
+            MOD.normalize_path(r"\\server\share\project"),
+            MOD.normalize_path(r"\\server\share/project"),
+        )
+        self.assertEqual(
+            MOD.normalize_path(r"\\?\C:\Work\Project"),
+            MOD.normalize_path(r"\\?\c:\work/project"),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

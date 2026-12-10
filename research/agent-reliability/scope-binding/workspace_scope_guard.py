@@ -16,9 +16,9 @@ from typing import Any
 
 
 _WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
-_WINDOWS_UNC = re.compile(r"^\\\\([^\\/]+)\\([^\\/]+)(?:\\(.*))?$")
-_WINDOWS_EXTENDED_DRIVE = re.compile(r"^\\\\\?\\([A-Za-z]:)(?:\\(.*))?$")
-_WINDOWS_EXTENDED_UNC = re.compile(r"^\\\\\?\\UNC\\([^\\/]+)\\([^\\/]+)(?:\\(.*))?$", re.I)
+_WINDOWS_UNC = re.compile(r"^\\\\([^\\/]+)[\\/]([^\\/]+)(?:[\\/](.*))?$")
+_WINDOWS_EXTENDED_DRIVE = re.compile(r"^\\\\\?[\\/]([A-Za-z]:)(?:[\\/](.*))?$")
+_WINDOWS_EXTENDED_UNC = re.compile(r"^\\\\\?[\\/]UNC[\\/]([^\\/]+)[\\/]([^\\/]+)(?:[\\/](.*))?$", re.I)
 
 
 def _normalize_win_rel_segments(rel: str, *, reject_root_escape: bool) -> str | None:
