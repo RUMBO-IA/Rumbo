@@ -4,6 +4,8 @@ import tempfile
 import unittest
 
 from scripts import verify_brand_contract as brand
+from scripts.test_pr367_retired_routes import RetiredLandingRoutesTest
+from scripts.test_pr367_legacy_positioning import LegacyPublicPositioningTest
 
 BASE_STYLE = ":root{--bg:#171918;--panel:#1f2220;--panel2:#252927;--line:#343835;--text:#F2EFE7;--muted:#A9AAA4;--orange:#E66A2C;--green:#8AB7A2;--blue:#54788A;--red:#C76868}"
 BASE_INDEX = f"<title>RUMBO IA</title><style>{BASE_STYLE}</style><p>IA con control humano</p><span>DATOS SIMULADOS</span>"
@@ -33,8 +35,12 @@ PRODUCTION_LOCK = {
     "owner_authorization_comment_id": 5630078910,
     "application_sha": "34c625c65e047fdec06a5bef7064d2de6bed48ba",
     "deployment_id": "dpl_8KbqvsKuua22xK4EQYZmtF3KXmNK",
+    "source_branch": "fix/test-production-release",
+    "pre_transaction_deployment_id": "dpl_Previous123",
+    "pre_transaction_application_sha": "44c625c65e047fdec06a5bef7064d2de6bed48ba",
     "domain": "rumbo.verso.fans",
     "status": "AUTHORIZED",
+    "transaction_state": "PROMOTION_PREPARED",
     "invariant": "MAIN_ADVANCE != PRODUCTION_AUTHORITY",
 }
 
@@ -71,6 +77,17 @@ def make_surface(root: pathlib.Path, index: str = BASE_INDEX, readme: str = BASE
 
 
 class BrandContractTests(unittest.TestCase):
+    def test_alias_matcher_distinguishes_markdown_emphasis_from_x_handle_underscores(self):
+        self.assertFalse(brand._contains_alias("https://x.com/RumboIA_news", "RumboIA"))
+        self.assertFalse(brand._contains_alias("@RumboIA_news", "RumboIA"))
+        self.assertFalse(brand._contains_alias("@RumboIAx", "RumboIA"))
+        self.assertTrue(brand._contains_alias("_RumboIA_", "RumboIA"))
+        self.assertTrue(brand._contains_alias("__RumboIA__", "RumboIA"))
+        self.assertTrue(brand._contains_alias("*RumboIA*", "RumboIA"))
+        self.assertTrue(brand._contains_alias("**Rumbo**IA", "RumboIA"))
+        self.assertFalse(brand._contains_alias("**RumboIA**x", "RumboIA"))
+        self.assertFalse(brand._contains_alias("@Rumbo_IAx", "RumboIA"))
+
     def test_openai_support_is_required(self):
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td); make_surface(root)
@@ -100,6 +117,61 @@ class BrandContractTests(unittest.TestCase):
             errors = brand.verify(root)
             self.assertFalse(any("privacy.html" in e and "human-control" in e for e in errors))
             self.assertFalse(any("terms.html" in e and "human-control" in e for e in errors))
+
+    def test_legacy_positioning_scan_covers_html_outside_required_surfaces(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            make_surface(root, readme=BASE_README + "\nAsk about CRM integration.")
+            (root / "extra.html").write_text("<p>Uni<em>fied</em>&nbsp;CRM</p>", encoding="utf-8")
+            errors = brand.verify(root)
+            self.assertIn("legacy public positioning present in extra.html: unified crm", errors)
+            self.assertIn("legacy public positioning present in README.md: crm integration", errors)
+
+    def test_disclosure_labels_and_nonpublic_html_do_not_form_claims(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            make_surface(root, index=BASE_INDEX + (
+                "<details><summary>CRM</summary>Integration guide</details>"
+                "<!-- Unified CRM -->"
+                "<script>const note = 'CRM integration';</script>"
+                '<div data-note="Unified CRM" title="CRM" aria-label="Integration"></div>'
+            ))
+            (root / "openai-support.html").write_text(
+                SUPPORT + "<!-- AI CRM and automation for small businesses -->",
+                encoding="utf-8",
+            )
+            self.assertEqual([], brand.verify(root))
+
+    def test_visible_and_metadata_claims_on_public_html_are_reported_once(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            make_surface(root, index=BASE_INDEX + (
+                '<meta name="description" content="Integraci&oacute;n&nbsp;de&#32;CRM">'
+                "<p>Uni<em>fied</em> CRM</p>"
+                '<img alt="CRM&#32;integration">'
+            ))
+            errors = brand.verify(root)
+            self.assertCountEqual(
+                errors,
+                [f"legacy public positioning present in index.html: {claim}"
+                 for claim in ("integración de crm", "unified crm", "crm integration")],
+            )
+
+    def test_both_readmes_reject_plain_and_emphasized_claims(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            make_surface(root)
+            for rel in (brand.README, brand.SECONDARY_README):
+                readme = root / rel
+                original = readme.read_text(encoding="utf-8")
+                for claim in ("Unified CRM", "Uni**fied** CRM", "Uni_fied_ CRM"):
+                    with self.subTest(readme=rel, claim=claim):
+                        readme.write_text(original + "\n\n" + claim, encoding="utf-8")
+                        self.assertEqual(
+                            [f"legacy public positioning present in {rel.as_posix()}: unified crm"],
+                            brand.verify(root),
+                        )
+                readme.write_text(original, encoding="utf-8")
 
     def test_legal_pages_still_reject_unsupported_claims(self):
         with tempfile.TemporaryDirectory() as td:
@@ -258,6 +330,54 @@ class BrandContractTests(unittest.TestCase):
             make_surface(root, production_lock=bad)
             self.assertTrue(any("canonical registry" in e for e in brand.verify(root)))
 
+    def test_production_lock_requires_valid_pre_transaction_baseline(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            bad = dict(PRODUCTION_LOCK)
+            bad["pre_transaction_application_sha"] = "invalid"
+            make_surface(root, production_lock=bad)
+            self.assertTrue(any("pre_transaction_application_sha" in e for e in brand.verify(root)))
+
+    def test_production_lock_rejects_baseline_equal_to_release_target(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            bad = dict(PRODUCTION_LOCK)
+            bad["pre_transaction_deployment_id"] = bad["deployment_id"]
+            make_surface(root, production_lock=bad)
+            self.assertTrue(any("baseline must differ" in e for e in brand.verify(root)))
+
+    def test_reconciled_production_lock_uses_restored_authority_without_new_baseline_pair(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            reconciled = dict(PRODUCTION_LOCK)
+            reconciled["transaction_state"] = "RECONCILED"
+            reconciled["application_sha"] = "44c625c65e047fdec06a5bef7064d2de6bed48ba"
+            reconciled["deployment_id"] = "dpl_Previous123"
+            reconciled["source_branch"] = "fix/public-lineage-regression-v50-clean-20261005"
+            reconciled["owner_authorization_comment_id"] = 6001040749
+            reconciled.pop("pre_transaction_application_sha", None)
+            reconciled.pop("pre_transaction_deployment_id", None)
+            readme = BASE_README.replace(PRODUCTION_LOCK["application_sha"], reconciled["application_sha"])
+            readme = readme.replace(PRODUCTION_LOCK["deployment_id"], reconciled["deployment_id"])
+            make_surface(root, readme=readme, production_lock=reconciled)
+            self.assertEqual([], brand.verify(root))
+
+    def test_promotion_completed_production_lock_preserves_live_release_and_baseline_binding(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            completed = dict(PRODUCTION_LOCK)
+            completed["transaction_state"] = "PROMOTION_COMPLETED"
+            make_surface(root, production_lock=completed)
+            self.assertEqual([], brand.verify(root))
+
+    def test_production_lock_rejects_unknown_transaction_state(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            bad = dict(PRODUCTION_LOCK)
+            bad["transaction_state"] = "RETRY_WITHOUT_REAUTH"
+            make_surface(root, production_lock=bad)
+            self.assertTrue(any("transaction_state" in e for e in brand.verify(root)))
+
     def test_readme_production_binding_must_match_lock(self):
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)
@@ -285,6 +405,33 @@ class BrandContractTests(unittest.TestCase):
                 good["channels"][name] = {"binding":"PASS","profile_alignment":"PASS","readback":"PASS"}
             make_surface(root, distribution_lock=good)
             self.assertEqual([], brand.verify(root))
+
+    def test_canonical_x_handle_is_not_rejected_as_a_rumboia_alias_substring(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            canonical_x = BASE_INDEX + '<a href="https://x.com/RumboIAx">@RumboIAx</a>'
+            make_surface(root, index=canonical_x)
+            errors = brand.verify(root)
+            self.assertFalse(
+                any("non-canonical public alias" in error for error in errors),
+                errors,
+            )
+
+    def test_markdown_emphasis_does_not_hide_standalone_rumboia_alias(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            make_surface(root, index=BASE_INDEX + "<p><em>RumboIA</em></p>")
+            self.assertTrue(
+                any("non-canonical public alias" in error for error in brand.verify(root))
+            )
+
+    def test_standalone_rumboia_alias_remains_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            make_surface(root, index=BASE_INDEX + "<p>RumboIA</p>")
+            self.assertTrue(
+                any("non-canonical public alias" in error for error in brand.verify(root))
+            )
 
     def test_required_palette_contains_brand_board_primary_colors(self):
         for color in ("#171918", "#f2efe7", "#e66a2c", "#54788a"):

@@ -30,7 +30,6 @@ jobs:
       - name: Test privacy workflow secret boundary
         run: python -m unittest scripts.test_privacy_workflow_boundary -v
       # The private deny-list is never available to untrusted PR code.
-      # PR verification remains incomplete until an independent trusted gate exists.
       - name: Verify public privacy invariants (trusted main only)
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         env:
@@ -38,6 +37,13 @@ jobs:
           RUMBO_PRIVACY_COMMIT_SHA: ${{ github.sha }}
           RUMBO_PRIVACY_SCAN_ALL_REFS: '1'
         run: python scripts/verify_public_privacy.py
+      # Run secret-free public privacy invariants on pull requests so untrusted PR code
+      # never receives the private deny-list secret while still blocking public leaks.
+      - name: Verify public privacy invariants (PR public-only)
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          RUMBO_PRIVACY_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python scripts/verify_public_privacy.py --public-only
       - name: Test commercial coherence verifier
         run: python -m unittest scripts/test_verify_commercial_coherence.py
       - name: Verify commercial coherence
@@ -48,4 +54,3 @@ jobs:
         run: python -m unittest scripts.test_control_authority_anchor -v
       - name: Verify public control authority anchor offline
         run: python scripts/verify_control_authority_anchor.py --anchor docs/control-authority-anchor-v1.json --offline
-

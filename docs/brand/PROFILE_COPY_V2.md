@@ -28,7 +28,9 @@ Capability is not authority, execution is not verified outcome, and demos are no
 
 ## X / short bio
 
-Operational AI Systems with human control. Revenue Recovery · Agent Reliability · Guardian. Evidence before claims.
+Operational AI systems with human control. Revenue Recovery · Agent Reliability · Guardian. Evidence before claims.
+
+X profile URL (separate profile-link field): https://x.com/RumboIAx
 
 ## YouTube channel description
 
@@ -48,7 +50,7 @@ RUMBO IA builds supervised, bounded and verifiable AI systems for real operation
 
 ## Naming rule
 
-Use `RUMBO IA` as the public display name. Use `RUMBO` only after the full identity is established and only as a short form. `RUMBO-IA` is the technical GitHub namespace. Handles such as `RumboAGI`, `rumboai`, `rumbo.ia` and `rumboia.bsky.social` are addresses, not alternate brand names.
+Use `RUMBO IA` as the public display name. Use `RUMBO` only after the full identity is established and only as a short form. `RUMBO-IA` is the technical GitHub namespace. The current X address is `@RumboIAx`. Platform handles such as `rumboai`, `rumbo.ia` and `rumboia.bsky.social` are addresses, not alternate brand names. The retired X address must not be reused for current navigation.
 
 Do not use `RUMBO AGI`, `Rumbo AI`, `RUMBO.AI` or handle-derived strings as display-name substitutes.
 

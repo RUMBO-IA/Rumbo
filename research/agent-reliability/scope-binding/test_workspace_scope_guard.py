@@ -224,5 +224,74 @@ class WorkspaceScopeGuardTests(unittest.TestCase):
         self.assertTrue(MOD.evaluate_workspace_scope(receipt)["ok"])
 
 
+    def test_windows_unc_paths_are_case_insensitive(self):
+        self.assertEqual(
+            MOD.normalize_path(r"\\SERVER\Share\Project"),
+            MOD.normalize_path(r"\\server\share\project"),
+        )
+
+    def test_windows_extended_drive_paths_are_case_insensitive(self):
+        self.assertEqual(
+            MOD.normalize_path(r"\\?\C:\Work\Project"),
+            MOD.normalize_path(r"\\?\c:\work\project"),
+        )
+
+    def test_posix_paths_remain_case_sensitive(self):
+        self.assertNotEqual(
+            MOD.normalize_path("/Repo/Case"),
+            MOD.normalize_path("/repo/case"),
+        )
+
+
+    def test_double_slash_posix_paths_remain_case_sensitive(self):
+        self.assertNotEqual(
+            MOD.normalize_path("//tmp/Project"),
+            MOD.normalize_path("//tmp/project"),
+        )
+
+    def test_unc_parent_traversal_crossing_share_root_is_rejected(self):
+        self.assertEqual("", MOD.normalize_path(r"\\SERVER\Share\..\Other"))
+        self.assertNotEqual(
+            MOD.normalize_path(r"\\SERVER\Share\..\Other"),
+            MOD.normalize_path(r"\\server\other"),
+        )
+
+    def test_windows_paths_do_not_full_casefold_sharp_s(self):
+        self.assertNotEqual(
+            MOD.normalize_path(r"\\server\share\straße"),
+            MOD.normalize_path(r"\\server\share\strasse"),
+        )
+        self.assertNotEqual(
+            MOD.normalize_path(r"C:\Work\straße"),
+            MOD.normalize_path(r"C:\Work\strasse"),
+        )
+
+
+    def test_both_authority_and_observed_rejected_unc_roots_fail_closed(self):
+        receipt = clean_receipt()
+        receipt["scope_authority"].update({
+            "resolved_workspace_roots": [r"\\trusted\share\..\project-b"],
+            "required_writable_roots": [r"\\trusted\share\..\project-b"],
+        })
+        receipt.update({
+            "workspace_roots": [r"\\foreign\other\..\project-a"],
+            "writable_roots": [r"\\foreign\other\..\project-a"],
+        })
+        result = MOD.evaluate_workspace_scope(receipt)
+        self.assertFalse(result["ok"])
+        self.assertIn("INVALID_PATH_NORMALIZATION", result["errors"])
+
+
+    def test_windows_unc_mixed_separators_normalize_equally(self):
+        self.assertEqual(
+            MOD.normalize_path(r"\\server\share\project"),
+            MOD.normalize_path(r"\\server\share/project"),
+        )
+        self.assertEqual(
+            MOD.normalize_path(r"\\?\C:\Work\Project"),
+            MOD.normalize_path(r"\\?\c:\work/project"),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
