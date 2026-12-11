@@ -35,38 +35,40 @@ NO_GO / UNPROVEN
 
 Free-form narrative does not satisfy a named evidence contract or gate policy.
 
-## Positive case: evidence bound to claims
+## Positive case (illustrative): evidence bound to claims
+
+The following values and outcome are illustrative contract examples (not an evaluated production run):
 
 ```text
 claims:
   READY=PASS
-  PACKAGE_SHA256=abc123
+  PACKAGE_SHA256=<64-hex-sha256-digest>
 
 evidence:
   READY=PASS
-  PACKAGE_SHA256=abc123
+  PACKAGE_SHA256=<64-hex-sha256-digest>
   TESTS=PASS
 
 gates:
   GATES=NONE
 ```
 
-Outcome:
+Illustrative outcome:
 
 ```text
-GO / PROVEN
+GO / PROVEN (bounded to evaluated contract scope)
 ```
 
-This means only that the evaluated contract is proven within that scope. It does not grant global deployment, publication, spend, or production authority.
+This means only that a matching contract is proven within its declared scope. It does not grant global deployment, publication, spend, or production authority.
 
-## Runtime evidence
+## Runtime evidence (summary reference)
 
-The semantic layer currently documented for this case study was re-verified as:
+Reported summary counters from external control-plane acceptance runs (`NOT_VERIFIED_IN_PUBLIC_REPO` — raw run artifacts and logs live outside this public repository and must be inspected directly in the canonical control plane before relying on them):
 
 ```text
 semantic runtime: V1.3.12 + valtown-adapter.2
-runtime IDs:      5/5 PASS
-live acceptance:  29/29 PASS
+runtime IDs:      5/5 PASS (reported summary; external control-plane record)
+live acceptance:  29/29 PASS (reported summary; external control-plane record)
 ```
 
 ## Authority boundary
