@@ -15,19 +15,87 @@ from pathlib import Path
 from typing import Any
 
 
-_WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:/")
+_WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
+_WINDOWS_UNC = re.compile(r"^\\\\([^\\/]+)[\\/]([^\\/]+)(?:[\\/](.*))?$")
+_WINDOWS_EXTENDED_DRIVE = re.compile(r"^\\\\\?[\\/]([A-Za-z]:)(?:[\\/](.*))?$")
+_WINDOWS_EXTENDED_UNC = re.compile(r"^\\\\\?[\\/]UNC[\\/]([^\\/]+)[\\/]([^\\/]+)(?:[\\/](.*))?$", re.I)
+
+
+def _normalize_win_rel_segments(rel: str, *, reject_root_escape: bool) -> str | None:
+    parts: list[str] = []
+    for seg in rel.replace("\\", "/").split("/"):
+        if not seg or seg == ".":
+            continue
+        if seg == "..":
+            if not parts:
+                if reject_root_escape:
+                    return None
+                continue
+            parts.pop()
+        else:
+            parts.append(seg)
+    return "/".join(parts)
 
 
 def normalize_path(value: str) -> str:
-    raw = value.strip().replace("\\", "/")
+    raw = value.strip()
     if not raw:
         return ""
+
+    # Extended UNC: \\?\UNC\server\share[\...]
+    m_ext_unc = _WINDOWS_EXTENDED_UNC.match(raw)
+    if m_ext_unc:
+        server, share, rest = m_ext_unc.group(1), m_ext_unc.group(2), m_ext_unc.group(3) or ""
+        norm_rest = _normalize_win_rel_segments(rest, reject_root_escape=True)
+        if norm_rest is None:
+            return ""
+        base = f"//?/unc/{server.lower()}/{share.lower()}"
+        return f"{base}/{norm_rest.lower()}" if norm_rest else base
+
+    # Extended drive: \\?\C:\...
+    m_ext_drv = _WINDOWS_EXTENDED_DRIVE.match(raw)
+    if m_ext_drv:
+        drive, rest = m_ext_drv.group(1), m_ext_drv.group(2) or ""
+        norm_rest = _normalize_win_rel_segments(rest, reject_root_escape=False)
+        base = f"//?/{drive.lower()}"
+        return f"{base}/{norm_rest.lower()}" if norm_rest else base
+
+    # Standard Windows UNC: \\server\share[\...] (must start with backslashes, not POSIX //)
+    m_unc = _WINDOWS_UNC.match(raw)
+    if m_unc:
+        server, share, rest = m_unc.group(1), m_unc.group(2), m_unc.group(3) or ""
+        norm_rest = _normalize_win_rel_segments(rest, reject_root_escape=True)
+        if norm_rest is None:
+            return ""
+        base = f"//{server.lower()}/{share.lower()}"
+        return f"{base}/{norm_rest.lower()}" if norm_rest else base
+
+    # Windows drive path: C:\... or C:/...
+    if _WINDOWS_DRIVE.match(raw):
+        drive = raw[:2].lower()
+        rest = raw[2:]
+        norm_rest = _normalize_win_rel_segments(rest, reject_root_escape=False)
+        return f"{drive}/{norm_rest.lower()}" if norm_rest else f"{drive}/"
+
+    # POSIX path (including //tmp/Project): preserve exact case sensitivity
     normalized = posixpath.normpath(raw)
     if len(normalized) > 1:
         normalized = normalized.rstrip("/")
-    if _WINDOWS_DRIVE.match(normalized):
-        normalized = normalized.casefold()
     return normalized
+
+def _has_invalid_path(values: Any) -> bool:
+    if isinstance(values, list):
+        items = values
+    elif values is None:
+        return False
+    else:
+        items = [values]
+    for v in items:
+        raw = str(v).strip()
+        if raw and not normalize_path(raw):
+            return True
+    return False
+
 
 def _normalized_list(values: Any) -> list[str]:
     if not isinstance(values, list):
@@ -69,6 +137,20 @@ def validate_workspace_scope(receipt: dict[str, Any]) -> list[str]:
     authority = receipt.get("scope_authority")
     if not isinstance(authority, dict):
         return ["SCOPE_AUTHORITY_REQUIRED"]
+
+    path_sources = (
+        authority.get("project_root"),
+        authority.get("resolved_cwd"),
+        authority.get("resolved_workspace_roots"),
+        authority.get("allowed_auxiliary_roots"),
+        authority.get("required_writable_roots"),
+        receipt.get("session_meta_cwd"),
+        receipt.get("first_turn_cwd"),
+        receipt.get("workspace_roots"),
+        receipt.get("writable_roots"),
+    )
+    if any(_has_invalid_path(src) for src in path_sources):
+        errors.append("INVALID_PATH_NORMALIZATION")
 
     expected = _authority_values(authority)
     expected_roots = set(expected["workspace_roots"])
