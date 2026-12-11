@@ -48,6 +48,9 @@ evidence:
   READY=PASS
   PACKAGE_SHA256=<64-hex-sha256-digest>
   TESTS=PASS
+  VERIFIER=ci-verifier-illustrative
+  PACKAGE_RECEIPT=sha256-manifest:<64-hex-sha256-digest>
+  TEST_RECEIPT=test-run:<64-hex-sha256-digest> (exit=0, tied to PACKAGE_SHA256)
 
 gates:
   GATES=NONE
