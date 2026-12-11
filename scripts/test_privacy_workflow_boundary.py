@@ -35,7 +35,7 @@ def validate(workflow: str) -> list[str]:
         errors.append("MISSING_READONLY_TOKEN")
 
     # Conservative structural regression: cover changes outside the named step.
-    # This is not a full YAML parser or independent private policy enforcement.
+    # Static structural check only; does not replace YAML parsing or runner checks.
     effective = "\n".join(
         line for line in workflow.splitlines()
         if not line.lstrip().startswith("#")
