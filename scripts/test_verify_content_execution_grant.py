@@ -5,6 +5,7 @@ import pathlib
 import shutil
 import tempfile
 import unittest
+from datetime import datetime
 from types import SimpleNamespace
 from unittest import mock
 
@@ -59,7 +60,16 @@ def make_terminal(root: pathlib.Path, status: str = "EXPIRED") -> dict:
 class ContentExecutionGrantTests(unittest.TestCase):
     def test_baseline_active_passes(self):
         with tempfile.TemporaryDirectory() as td:
-            self.assertEqual(grant_verify.verify(make_root(td)), [])
+            root = make_root(td)
+            data = load(root, "content_execution_grants_v1.json")
+            g = data["grants"][-1]
+            g["status"] = "ACTIVE"
+            g["scoped_agent_execution_authorized"] = True
+            g.pop("status_changed_at", None)
+            g.pop("status_reason", None)
+            save(root, "content_execution_grants_v1.json", data)
+            fixed_now = datetime.fromisoformat("2026-09-15T00:00:00-03:00")
+            self.assertEqual(grant_verify.verify(root, now=fixed_now), [])
 
     def test_scope_cannot_expand(self):
         with tempfile.TemporaryDirectory() as td:
@@ -123,6 +133,8 @@ class ContentExecutionGrantTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = make_root(td)
             data = load(root, "content_execution_grants_v1.json")
+            data["grants"][-1]["status"] = "ACTIVE"
+            data["grants"][-1]["scoped_agent_execution_authorized"] = True
             data["grants"][-1]["item_allowlist"].append("W2-01")
             save(root, "content_execution_grants_v1.json", data)
             self.assertTrue(any("ACTIVE grant scope must equal exact current unobserved" in e for e in grant_verify.verify(root)))
@@ -192,7 +204,8 @@ class ContentExecutionGrantTests(unittest.TestCase):
             self.assertEqual(g["channel_allowlist"], ["LinkedIn"])
             self.assertEqual(g["account_identity"], "company:145014017:rumbo-ia")
             self.assertEqual(g["remaining_logical_target_limit"], 2)
-            self.assertTrue(g["scoped_agent_execution_authorized"])
+            self.assertEqual(g["status"], "EXPIRED")
+            self.assertFalse(g["scoped_agent_execution_authorized"])
             self.assertFalse(g["standing_permission"])
             self.assertEqual(g["auto_publish"], "NO_GO")
 
