@@ -247,20 +247,33 @@ def main() -> int:
         if text_has_direct_person_profile(text):
             violations.append(f"{relpath}:direct-person-profile")
 
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    founder = re.search(r"(?ms)^## Founder\s*$\s*^([^\r\n]+)", readme)
-    if not founder or founder.group(1).strip() != PUBLIC_NAME:
-        violations.append("README.md:founder-attribution")
+    def safe_read_attribution(relpath: str) -> str | None:
+        target = ROOT / relpath
+        if target.is_symlink():
+            violations.append(f"{relpath}:symlink-not-allowed")
+            return None
+        if not target.is_file():
+            violations.append(f"{relpath}:founder-attribution")
+            return None
+        return target.read_text(encoding="utf-8")
 
-    index = (ROOT / "index.html").read_text(encoding="utf-8")
-    footer = re.search(r"Fundador:\s*([^<]+)", index)
-    if not footer or footer.group(1).strip() != PUBLIC_NAME:
-        violations.append("index.html:founder-attribution")
+    readme = safe_read_attribution("README.md")
+    if readme is not None:
+        founder = re.search(r"(?ms)^## Founder\s*$\s*^([^\r\n]+)", readme)
+        if not founder or founder.group(1).strip() != PUBLIC_NAME:
+            violations.append("README.md:founder-attribution")
 
-    landing_en = (ROOT / "apps/landing-publica/index-en-openai.html").read_text(encoding="utf-8")
-    landing_founder = re.search(r"RUMBO IA is developed by\s+([^<\r\n]+)", landing_en)
-    if not landing_founder or landing_founder.group(1).strip() != PUBLIC_NAME:
-        violations.append("apps/landing-publica/index-en-openai.html:founder-attribution")
+    index = safe_read_attribution("index.html")
+    if index is not None:
+        footer = re.search(r"Fundador:\s*([^<]+)", index)
+        if not footer or footer.group(1).strip() != PUBLIC_NAME:
+            violations.append("index.html:founder-attribution")
+
+    landing_en = safe_read_attribution("apps/landing-publica/index-en-openai.html")
+    if landing_en is not None:
+        landing_founder = re.search(r"RUMBO IA is developed by\s+([^<\r\n]+)", landing_en)
+        if not landing_founder or landing_founder.group(1).strip() != PUBLIC_NAME:
+            violations.append("apps/landing-publica/index-en-openai.html:founder-attribution")
 
     if violations:
         print(f"PRIVACY_GATE_FAIL: {len(violations)} public-surface violation(s)")

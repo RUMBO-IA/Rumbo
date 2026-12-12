@@ -1,4 +1,5 @@
 """Conservative YAML contract check; not an independent private PR attestation."""
+import re
 import unittest
 from pathlib import Path
 import yaml
@@ -62,7 +63,7 @@ def validate(workflow: str) -> list[str]:
     if not isinstance(jobs, dict) or set(jobs) != {'privacy'}:
         errors.append('UNEXPECTED_JOB_SET')
     allowed_secret = '${{ ' + SECRET + ' }}'
-    if any(isinstance(v, str) and 'secrets.' in v.lower() and v != allowed_secret
+    if any(isinstance(v, str) and re.search(r'\bsecrets\s*(?:\.|\[)', v.lower()) and v != allowed_secret
            for v in values(doc)):
         errors.append('UNAUTHORIZED_SECRET_REFERENCE')
     job = jobs.get('privacy') if isinstance(jobs, dict) else None
@@ -163,6 +164,13 @@ class PrivacyWorkflowBoundaryTest(unittest.TestCase):
         changed = self.source.replace(
             "          RUMBO_PRIVACY_SCAN_ALL_REFS: '1'",
             "          RUMBO_PRIVACY_SCAN_ALL_REFS: '1'\n          EXTRA: ${{ secrets.OTHER_CREDENTIAL }}"
+        )
+        self.assertIn('UNAUTHORIZED_SECRET_REFERENCE', validate(changed))
+
+    def test_indexed_secret_is_rejected(self):
+        changed = self.source.replace(
+            "          RUMBO_PRIVACY_SCAN_ALL_REFS: '1'",
+            "          RUMBO_PRIVACY_SCAN_ALL_REFS: '1'\n          EXTRA: ${{ secrets['OTHER_CREDENTIAL'] }}"
         )
         self.assertIn('UNAUTHORIZED_SECRET_REFERENCE', validate(changed))
 
