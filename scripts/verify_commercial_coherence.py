@@ -25,6 +25,7 @@ README_INVARIANTS = (
 )
 ES_SURFACE_INVARIANTS = (
     "Revenue Recovery Sprint", "14 días", "USD 149", "pago único", "No garantiza ROI",
+    "Control humano para acciones sensibles", "continuidad",
 )
 EN_SURFACE_INVARIANTS = (
     "Revenue Recovery Sprint", "14 days", "USD 149", "one-time", "No ROI",
@@ -58,7 +59,8 @@ def check(readme: str, html: str, invariants=INDEX_INVARIANTS) -> list[str]:
     for value in invariants:
         if value.casefold() not in plain_html.casefold():
             errors.append(f"INDEX_MISSING:{value}")
-    if MONTHLY_PRICE.search(plain_html):
+    # Keep monthly-price checks on metadata and raw markup, not just visible text.
+    if MONTHLY_PRICE.search(html) or MONTHLY_PRICE.search(plain_html):
         errors.append("MONTHLY_PRICE")
     if "@rumbo_ia" in html.casefold():
         errors.append("STALE_SOCIAL_HANDLE")
