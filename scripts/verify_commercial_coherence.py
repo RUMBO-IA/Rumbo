@@ -16,12 +16,17 @@ TYPEFORM = "https://form.typeform.com/to/Tu3D3tVo"
 TYPEFORM_PREFIX = "https://form.typeform.com/to/"
 TYPEFORM_URL = re.compile(r"https://form\.typeform\.com/to/[A-Za-z0-9]+")
 MONTHLY_PRICE = re.compile(
-    r"(?:USD|\$)\s*\d+(?:[.,]\d+)?\s*/\s*(?:mes|month)\b",
+    r"(?:USD|\$)\s*\d+(?:[.,]\d+)?\s*/\s*(?:mes|month|mo)\b",
     re.I,
 )
 RECURRING_PUBLIC_PRICE = re.compile(
     r"(?:USD|\$)\s*[0-9][0-9.,]*.{0,80}?"
     r"(?:/\s*(?:mes|month|mo)\b|(?:a|al|per)\s+(?:mes|month)\b)",
+    re.I | re.S,
+)
+SPLIT_RECURRING_PRICE = re.compile(
+    r"(?:USD|\$)\s*(?:</[^>]+>\s*)*\d+(?:[.,]\d+)?"
+    r"(?:\s*</[^>]+>)*\s*(?:</[^>]+>\s*)*/\s*(?:mes|month|mo)\b",
     re.I | re.S,
 )
 RECURRING_CATALOG = re.compile(r"\bmonthly\s*:\s*[0-9]", re.I)
@@ -75,7 +80,9 @@ def check(readme: str, html: str) -> list[str]:
         if value.casefold() not in html.casefold():
             errors.append(f"INDEX_MISSING:{value}")
 
-    if MONTHLY_PRICE.search(html):
+    plain_html = re.sub(r"<[^>]+>", " ", html)
+    plain_html = re.sub(r"\s+", " ", plain_html)
+    if MONTHLY_PRICE.search(html) or MONTHLY_PRICE.search(plain_html) or SPLIT_RECURRING_PRICE.search(html):
         errors.append("MONTHLY_PRICE")
 
     if "mailto:" in readme.casefold() or "mailto:" in html.casefold():
@@ -115,7 +122,9 @@ def check_public_variant(path: Path, html: str) -> list[str]:
     if "one-time" not in folded and "pago único" not in folded:
         errors.append(f"PUBLIC_VARIANT_ONE_TIME_MISSING:{label}")
 
-    if RECURRING_PUBLIC_PRICE.search(html):
+    plain = re.sub(r"<[^>]+>", " ", html)
+    plain = re.sub(r"\s+", " ", plain)
+    if RECURRING_PUBLIC_PRICE.search(html) or RECURRING_PUBLIC_PRICE.search(plain) or SPLIT_RECURRING_PRICE.search(html):
         errors.append(f"PUBLIC_VARIANT_RECURRING_PRICE:{label}")
     if RECURRING_CATALOG.search(html):
         errors.append(f"PUBLIC_VARIANT_RECURRING_CATALOG:{label}")
