@@ -60,6 +60,8 @@ def make_surface(root: pathlib.Path, index: str = BASE_INDEX, readme: str = BASE
     (root / "index.html").write_text(index, encoding="utf-8")
     (root / "README.md").write_text(readme, encoding="utf-8")
     (root / "openai-support.html").write_text(SUPPORT, encoding="utf-8")
+    for rel in brand.OPENAI_LEGAL:
+        (root / rel).write_text(LEGAL, encoding="utf-8")
     for rel in brand.TRUST_REQUIRED:
         (root / rel).write_text(TRUST_DOC, encoding="utf-8")
     d = root / "docs" / "brand"
@@ -93,6 +95,19 @@ class BrandContractTests(unittest.TestCase):
             root = pathlib.Path(td); make_surface(root)
             (root / "openai-support.html").unlink()
             self.assertTrue(any("openai-support.html" in e for e in brand.verify(root)))
+
+    def test_openai_legal_pages_are_required_and_enforce_brand_contract(self):
+        for rel in brand.OPENAI_LEGAL:
+            with self.subTest(page=rel), tempfile.TemporaryDirectory() as td:
+                root = pathlib.Path(td); make_surface(root)
+                page = root / rel
+                page.unlink()
+                self.assertTrue(any(rel.as_posix() in e for e in brand.verify(root)))
+                page.write_text(LEGAL + "<p>Rumbo AI; fully autonomous</p>", encoding="utf-8")
+                errors = brand.verify(root)
+                self.assertTrue(any(rel.as_posix() in e and "non-canonical public alias" in e for e in errors))
+                self.assertTrue(any(rel.as_posix() in e and "fully autonomous" in e for e in errors))
+                self.assertFalse(any(rel.as_posix() in e and "human-control" in e for e in errors))
 
     def test_openai_support_rejects_legacy_crm_only_semantics(self):
         with tempfile.TemporaryDirectory() as td:

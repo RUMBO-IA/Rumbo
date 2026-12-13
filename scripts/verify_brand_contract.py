@@ -13,6 +13,7 @@ PRODUCTION_LOCK_PATH = pathlib.Path("docs/brand/production_lock_v1.json")
 DISTRIBUTION_LOCK_PATH = pathlib.Path("docs/brand/distribution_lock_v1.json")
 PRIMARY = pathlib.Path("index.html")
 OPENAI_SUPPORT = pathlib.Path("openai-support.html")
+OPENAI_LEGAL = (pathlib.Path("openai-privacy.html"), pathlib.Path("openai-terms.html"))
 README = pathlib.Path("README.md")
 TRUST_REQUIRED = (
     pathlib.Path("privacy.html"),
@@ -41,6 +42,8 @@ LEGACY_POSITIONING_GLOBS = ("*.html", "apps/landing-publica/*.html")
 HUMAN_CONTROL_EXEMPT_NAMES = {
     "privacy.html",
     "terms.html",
+    "openai-privacy.html",
+    "openai-terms.html",
     "refund.html",
     "processing-terms.html",
     "subprocessors.html",
@@ -289,7 +292,7 @@ def _read_required(root: pathlib.Path, rel: pathlib.Path, errors: list[str]) -> 
 
 
 def _public_surfaces(root: pathlib.Path) -> list[pathlib.Path]:
-    rels = [PRIMARY, OPENAI_SUPPORT, README, *TRUST_REQUIRED, *SECONDARY_REQUIRED, SECONDARY_README]
+    rels = [PRIMARY, OPENAI_SUPPORT, *OPENAI_LEGAL, README, *TRUST_REQUIRED, *SECONDARY_REQUIRED, SECONDARY_README]
     seen = set(rels)
     for pattern in PUBLIC_GLOBS:
         for path in sorted(root.glob(pattern)):
@@ -343,7 +346,7 @@ def verify(root: pathlib.Path = ROOT) -> list[str]:
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         return [f"distribution lock invalid: {exc}"]
 
-    required = [PRIMARY, OPENAI_SUPPORT, README, *TRUST_REQUIRED, *SECONDARY_REQUIRED, SECONDARY_README]
+    required = [PRIMARY, OPENAI_SUPPORT, *OPENAI_LEGAL, README, *TRUST_REQUIRED, *SECONDARY_REQUIRED, SECONDARY_README]
     texts = {rel: _read_required(root, rel, errors) for rel in required}
     if errors:
         return errors
