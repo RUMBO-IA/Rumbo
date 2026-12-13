@@ -1,4 +1,7 @@
-﻿import sys
+﻿import os
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -61,8 +64,44 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertNotIn("Private Committer Name", gate.APPROVED_COMMITTER_NAMES)
         self.assertIn("GitHub", gate.APPROVED_COMMITTER_NAMES)
 
-    def test_full_ancestry_metadata_scan_passes_current_clean_history(self):
-        self.assertEqual(gate.commit_metadata_violations("HEAD", set()), [])
+    def test_full_ancestry_metadata_scan(self):
+        public_name = "fscfede-beep"
+        public_email = "293577326+fscfede-beep@users.noreply.github.com"
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(gate, "ROOT", Path(directory)):
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=directory, text=True).strip()
+
+            def commit(message, name, email):
+                identity = {
+                    "GIT_AUTHOR_NAME": name,
+                    "GIT_AUTHOR_EMAIL": email,
+                    "GIT_COMMITTER_NAME": name,
+                    "GIT_COMMITTER_EMAIL": email,
+                }
+                with mock.patch.dict(os.environ, identity):
+                    git("commit", "--quiet", "--allow-empty", "--no-gpg-sign", "-m", message)
+                return git("rev-parse", "HEAD")
+
+            with mock.patch.dict(os.environ, env, clear=True):
+                git("init", "--quiet", "--template=")
+                commit("Clean root", public_name, public_email)
+                commit("Clean descendant", public_name, public_email)
+                self.assertEqual(gate.commit_metadata_violations("HEAD", set()), [])
+
+                ancestor = commit("Unapproved metadata", "Fixture Identity", "fixture" + "@" + "example.test")
+                commit("Clean tip", public_name, public_email)
+                self.assertCountEqual(
+                    gate.commit_metadata_violations("HEAD", set()),
+                    [
+                        f"git:commit:{ancestor}:author-name",
+                        f"git:commit:{ancestor}:author-email",
+                        f"git:commit:{ancestor}:committer-name",
+                        f"git:commit:{ancestor}:committer-email",
+                    ],
+                )
 
     def test_metadata_scan_refs_include_selected_ref_and_all_public_refs(self):
         env = {
