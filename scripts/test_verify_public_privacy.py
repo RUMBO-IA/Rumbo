@@ -1,6 +1,9 @@
-﻿import sys
+﻿import os
+import subprocess
+import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -61,8 +64,58 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertNotIn("Private Committer Name", gate.APPROVED_COMMITTER_NAMES)
         self.assertIn("GitHub", gate.APPROVED_COMMITTER_NAMES)
 
-    def test_full_ancestry_metadata_scan_passes_current_clean_history(self):
-        self.assertEqual(gate.commit_metadata_violations("HEAD", set()), [])
+    def scan_fixture_history(self, *, parent_name, parent_email):
+        with TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir)
+            subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
+            tree = subprocess.check_output(
+                ["git", "mktree"], input="", cwd=repo, text=True
+            ).strip()
+
+            def commit(name, email, *parents):
+                env = {
+                    **os.environ,
+                    "GIT_AUTHOR_NAME": name,
+                    "GIT_AUTHOR_EMAIL": email,
+                    "GIT_COMMITTER_NAME": name,
+                    "GIT_COMMITTER_EMAIL": email,
+                }
+                return subprocess.check_output(
+                    ["git", "commit-tree", tree, "-m", "Fixture commit", *parents],
+                    cwd=repo,
+                    env=env,
+                    text=True,
+                ).strip()
+
+            parent = commit(parent_name, parent_email)
+            tip = commit(
+                "RUMBO Privacy Automation", "sebastian@rumbo.verso.fans", "-p", parent
+            )
+            with mock.patch.object(gate, "ROOT", repo):
+                return parent, gate.commit_metadata_violations(tip, set())
+
+    def test_full_ancestry_metadata_scan_passes_approved_history(self):
+        _, violations = self.scan_fixture_history(
+            parent_name="RUMBO Privacy Automation",
+            parent_email="sebastian@rumbo.verso.fans",
+        )
+        self.assertEqual(violations, [])
+
+    def test_full_ancestry_metadata_scan_rejects_unapproved_parent(self):
+        parent, violations = self.scan_fixture_history(
+            parent_name="Fixture Unapproved Identity",
+            parent_email="fixture" + "@" + "example.test",
+        )
+        prefix = f"git:commit:{parent}"
+        self.assertEqual(
+            violations,
+            [
+                f"{prefix}:author-name",
+                f"{prefix}:author-email",
+                f"{prefix}:committer-name",
+                f"{prefix}:committer-email",
+            ],
+        )
 
     def test_metadata_scan_refs_include_selected_ref_and_all_public_refs(self):
         env = {
