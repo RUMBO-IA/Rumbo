@@ -227,5 +227,97 @@ class BrandContractTests(unittest.TestCase):
             self.assertIn(color, brand.REQUIRED_PRIMARY_COLORS)
 
 
+class BrandContractBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.root = pathlib.Path(directory)
+        make_surface(self.root)
+
+    def write_json(self, path, document):
+        (self.root / path).write_text(json.dumps(document), encoding="utf-8")
+
+    def test_invalid_registry_cannot_authorize_a_known_identity(self):
+        cases = {
+            "unsupported schema": dict(REGISTRY, schema_version=2),
+            "duplicate role": dict(REGISTRY, roles=["PARENT_BRAND", "PARENT_BRAND"]),
+            "unregistered binding": dict(REGISTRY, identities={"RUMBO": ["UNREGISTERED"]}),
+            "invalid deny list": dict(REGISTRY, non_canonical="RUMBO Labs"),
+        }
+        for name, registry in cases.items():
+            with self.subTest(name=name):
+                self.write_json(brand.REGISTRY_PATH, registry)
+                decision, reason = brand.admit_identity("RUMBO", "PARENT_BRAND", self.root)
+                self.assertEqual("SAFE_STOP", decision)
+                self.assertTrue(reason.startswith("registry_invalid:"), reason)
+
+    def test_malformed_json_is_reported_for_each_contract_record(self):
+        cases = (
+            (brand.REGISTRY_PATH, REGISTRY, "brand identity registry"),
+            (brand.PRODUCTION_LOCK_PATH, PRODUCTION_LOCK, "production authority lock"),
+            (brand.DISTRIBUTION_LOCK_PATH, DISTRIBUTION_LOCK, "distribution lock"),
+        )
+        for path, valid_document, label in cases:
+            with self.subTest(path=path):
+                (self.root / path).write_text("{", encoding="utf-8")
+                self.assertRegex("\n".join(brand.verify(self.root)), rf"^{label} invalid:")
+                self.write_json(path, valid_document)
+
+    def test_production_requires_authorization_and_valid_deployment_metadata(self):
+        cases = (
+            ("owner_authorization_comment_id", 0, "owner authorization comment id"),
+            ("status", "PENDING", "status must be AUTHORIZED"),
+            ("deployment_id", "deployment-123", "deployment_id"),
+            ("domain", "https://example.test", "domain invalid"),
+            ("invariant", "MAIN_ADVANCE = PRODUCTION_AUTHORITY", "invariant invalid"),
+        )
+        for field, value, reason in cases:
+            with self.subTest(field=field):
+                self.write_json(brand.PRODUCTION_LOCK_PATH, dict(PRODUCTION_LOCK, **{field: value}))
+                errors = brand.verify(self.root)
+                self.assertRegex("\n".join(errors), rf"^production authority lock invalid: .*{reason}")
+
+    def test_distribution_requires_every_signal_on_each_required_channel(self):
+        ready = {"binding": "PASS", "profile_alignment": "PASS", "readback": "PASS"}
+        channels = {name: ready.copy() for name in DISTRIBUTION_LOCK["required_channels"]}
+        lock = dict(DISTRIBUTION_LOCK, overall_status="PASS", channels=channels)
+        # The optional channel in this fixture is incomplete and must not block PASS.
+        self.write_json(brand.DISTRIBUTION_LOCK_PATH, lock)
+        self.assertEqual([], brand.verify(self.root))
+
+        for field in ready:
+            with self.subTest(missing_signal=field):
+                channels["linkedin"] = {key: value for key, value in ready.items() if key != field}
+                self.write_json(brand.DISTRIBUTION_LOCK_PATH, lock)
+                self.assertIn("distribution PASS forbidden while required channel incomplete: linkedin",
+                              "\n".join(brand.verify(self.root)))
+
+        del channels["linkedin"]
+        self.write_json(brand.DISTRIBUTION_LOCK_PATH, lock)
+        self.assertIn("missing required channel", "\n".join(brand.verify(self.root)))
+
+    def test_primary_surface_rejects_missing_color_and_simulation_label_independently(self):
+        cases = (
+            ("#63ddb0", "#ffffff", "missing canonical colors"),
+            ("DATOS SIMULADOS", "Indicadores", "visibly label demonstration/simulated data"),
+        )
+        for old, new, reason in cases:
+            with self.subTest(removed=old):
+                (self.root / "index.html").write_text(BASE_INDEX.replace(old, new), encoding="utf-8")
+                errors = brand.verify(self.root)
+                self.assertEqual(1, len(errors), errors)
+                self.assertIn(reason, errors[0])
+
+    def test_legal_exemption_does_not_allow_missing_canonical_name(self):
+        path = self.root / "apps/landing-publica/privacy.html"
+        path.write_text("<title>Privacy policy</title>", encoding="utf-8")
+        self.assertEqual(["canonical name RUMBO IA missing: apps/landing-publica/privacy.html"],
+                         brand.verify(self.root))
+
+
+class CheckedInBrandContractTests(unittest.TestCase):
+    def test_repository_records_and_public_surfaces_agree(self):
+        self.assertEqual([], brand.verify())
+
+
 if __name__ == "__main__":
     unittest.main()
