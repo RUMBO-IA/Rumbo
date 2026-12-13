@@ -41,6 +41,46 @@ class PublisherSupportSemanticsRegressionTests(unittest.TestCase):
                 html, encoding="utf-8-sig"
             )
 
+    def test_write_pages_resets_previous_overrides(self):
+        self.write_pages(support="first support", privacy="first privacy")
+        self.write_pages(terms="second terms")
+
+        for surface, expected in (
+            ("support", PUBLISHER_PAGES["support"]),
+            ("privacy", PUBLISHER_PAGES["privacy"]),
+            ("terms", "second terms"),
+        ):
+            with self.subTest(surface=surface):
+                self.assertEqual(
+                    (self.root / f"openai-{surface}.html").read_text(encoding="utf-8-sig"),
+                    expected,
+                )
+
+    def test_fixture_cleanup_restores_root_even_when_a_check_fails(self):
+        real_temporary_directory = tempfile.TemporaryDirectory
+        for should_fail in (False, True):
+            with self.subTest(should_fail=should_fail):
+                directories = []
+
+                def make_directory():
+                    directory = real_temporary_directory()
+                    directories.append(Path(directory.name))
+                    return directory
+
+                overrides = {"support": "<p>Missing required content</p>"} if should_fail else {}
+                nested = type(self)("test_checks_accept_mixed_case_publisher_pages")
+                result = unittest.TestResult()
+                with patch.object(tempfile, "TemporaryDirectory", side_effect=make_directory):
+                    with patch.dict(PUBLISHER_PAGES, overrides):
+                        nested.run(result)
+
+                self.assertEqual(result.testsRun, 1)
+                self.assertEqual(len(result.errors), 0)
+                self.assertEqual(len(result.failures), int(should_fail))
+                self.assertEqual(len(directories), 1)
+                self.assertFalse(directories[0].exists())
+                self.assertEqual(semantics.ROOT, self.root)
+
     def test_checks_accept_mixed_case_publisher_pages(self):
         self.write_pages()
         self.support_check()
