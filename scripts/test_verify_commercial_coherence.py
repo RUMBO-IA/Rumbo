@@ -1,9 +1,156 @@
+import re
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
+from unicodedata import normalize
+from xml.etree.ElementTree import TreeBuilder
 
 from scripts import verify_commercial_coherence as verifier
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class HomepageParser(HTMLParser):
+    """Build a queryable tree for the explicitly nested homepage markup."""
+
+    VOID_TAGS = frozenset(
+        "area base br col embed hr img input link meta param source track wbr".split()
+    )
+
+    def __init__(self, html):
+        super().__init__()
+        self.tree = TreeBuilder()
+        self.feed(html)
+        self.close()
+        self.document = self.tree.close()
+
+    def handle_starttag(self, tag, attrs):
+        self.tree.start(tag, dict(attrs))
+        if tag in self.VOID_TAGS:
+            self.tree.end(tag)
+
+    def handle_endtag(self, tag):
+        self.tree.end(tag)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in self.VOID_TAGS:
+            self.handle_endtag(tag)
+
+    def handle_data(self, data):
+        self.tree.data(data)
+
+
+class HomepagePortfolioTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        cls.page = HomepageParser(html).document
+
+    def fragment_target(self, href):
+        self.assertTrue(href.startswith("#"), href)
+        targets = self.page.findall(f".//*[@id='{href[1:]}']")
+        self.assertEqual(len(targets), 1, f"{href} must resolve exactly once")
+        return targets[0]
+
+    def portfolio_nav_link(self):
+        links = [
+            link
+            for group in self.page.findall(".//nav//div")
+            if "navlinks" in group.get("class", "").split()
+            for link in group.findall(".//a[@href='#portfolio']")
+        ]
+        self.assertEqual(len(links), 1, "Expected one homepage Portfolio nav link")
+        return links[0]
+
+    @staticmethod
+    def visible_text(element):
+        return normalize("NFC", " ".join("".join(element.itertext()).split()))
+
+    def test_portfolio_navigation_exposes_products_and_preserves_existing_anchor(self):
+        link = self.portfolio_nav_link()
+        self.assertEqual(self.visible_text(link), "Portfolio")
+        portfolio = self.fragment_target(link.get("href"))
+        self.assertIs(portfolio.find(".//*[@id='productos']"), self.fragment_target("#productos"))
+        self.assertIsNotNone(self.page.find(".//header//a[@href='#productos']"))
+
+    def test_mobile_nav_hide_rule_exempts_portfolio_and_contact_cta(self):
+        # Check the stylesheet contract without a browser or a fixed breakpoint.
+        styles = "\n".join(style.text or "" for style in self.page.findall(".//style"))
+        rules = re.findall(
+            r"@media\s*\(\s*max-width\s*:[^)]+\)\s*\{((?:[^{}]+\{[^{}]*\}\s*)+)",
+            styles,
+        )
+        hide_rules = [
+            selector.strip()
+            for block in rules
+            for selectors, declarations in re.findall(r"([^{}]+)\{([^{}]*)\}", block)
+            if re.search(r"(?:^|;)\s*display\s*:\s*none\s*(?:;|$)", declarations)
+            for selector in selectors.split(",")
+            if selector.strip().startswith(".navlinks a")
+        ]
+        self.assertTrue(hide_rules, "Expected a narrow viewport nav link hide rule")
+        portfolio_classes = self.portfolio_nav_link().get("class", "").split()
+        contact = self.page.find(".//nav//a[@href='#contacto']")
+        self.assertIsNotNone(contact)
+        for selector in hide_rules:
+            with self.subTest(selector=selector):
+                exceptions = set(re.findall(r":not\(\s*\.([\w-]+)\s*\)", selector))
+                self.assertTrue(exceptions.intersection(portfolio_classes), "Portfolio would be hidden")
+                self.assertTrue(
+                    exceptions.intersection(contact.get("class", "").split()),
+                    "Contact CTA would be hidden",
+                )
+
+    def portfolio_cards(self):
+        cards = {}
+        for card in self.fragment_target("#portfolio").findall(".//article"):
+            heading = card.find("h3")
+            self.assertIsNotNone(heading, "Portfolio cards need a heading")
+            name = self.visible_text(heading)
+            self.assertNotIn(name, cards, "Duplicate portfolio card heading")
+            cards[name] = card
+        return cards
+
+    def test_portfolio_cards_link_to_their_respective_resources(self):
+        expected = {
+            "Revenue Recovery": "#demo",
+            "Agent Reliability": "https://sebastian-ai-workflow-reliability.miniup.app/",
+            "Guardian": "https://github.com/RUMBO-IA/rumbo-guardian",
+        }
+        cards = self.portfolio_cards()
+        self.assertEqual(cards.keys(), expected.keys())
+        for name, href in expected.items():
+            with self.subTest(card=name):
+                links = cards[name].findall(f".//a[@href='{href}']")
+                self.assertEqual(len(links), 1, f"{name} should link once to {href}")
+                link = links[0]
+                self.assertTrue(self.visible_text(link), "Resource link needs visible text")
+                if href.startswith("#"):
+                    self.assertIn("datos simulados", self.visible_text(self.fragment_target(href)))
+                else:
+                    self.assertEqual(link.get("target"), "_blank")
+                    self.assertLessEqual({"noopener", "noreferrer"}, set(link.get("rel", "").split()))
+
+    def test_revenue_recovery_places_crm_in_supervised_commercial_work(self):
+        card = self.portfolio_cards()["Revenue Recovery"]
+        paragraph = card.find("p")
+        self.assertIsNotNone(paragraph)
+        description = self.visible_text(paragraph).casefold()
+        for term in ("crm", "seguimientos", "supervisados"):
+            with self.subTest(term=term):
+                self.assertIn(term, description)
+
+    def test_portfolio_copy_limits_claims_and_retains_spanish_accents(self):
+        section_head = self.fragment_target("#portfolio").find(".//div[@class='section-head']")
+        self.assertIsNotNone(section_head)
+        copy = self.visible_text(section_head).casefold()
+        self.assertIn("propuesta pública", copy)
+        self.assertIn("operación comercial", copy)
+        self.assertRegex(
+            copy, r"no implican aprobación de terceros[^.]*marketplaces[^.]*producción global",
+        )
+        self.assertNotRegex(copy, r"\w[?\ufffd]\w", "Spanish text contains corrupted characters")
 
 
 class CommercialCoherenceTests(unittest.TestCase):
