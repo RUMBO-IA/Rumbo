@@ -1,6 +1,6 @@
 # RUMBO IA Content Canon V2
 
-Status: CANDIDATE — content approval, publication authority and production deployment remain separate gates.
+Status: GOVERNED — content approval, publication authority and production deployment remain separate gates.
 
 ## Purpose
 Turn RUMBO content into an evidence-backed system instead of a collection of copy drafts.
@@ -16,7 +16,6 @@ the identity registry and the channel/distribution locks.
 6. `distribution_lock_v1.json` for current cross-channel authority/readback.
 
 Narrative social/readback documents are historical evidence when they conflict with the fresher machine-readable distribution lock.
-
 A content draft never upgrades the product, customer, metric or deployment state.
 
 ## Lanes
@@ -32,9 +31,36 @@ Founder identity and RUMBO IA remain separate public surfaces unless a reviewed 
 - `CANDIDATE_SAFE`: reconciled to current policy but not publication-approved.
 - `READY_FOR_HUMAN_REVIEW`: evidence and channel requirements are satisfied; human review still required.
 - `APPROVED`: explicit human approval receipt binds the exact copy SHA-256, review packet and target channels; publication has not occurred.
-- `PUBLISHED`: requires a valid approval receipt plus a publication receipt and authenticated readback.
+- `PUBLISHED`: requires a separate explicit human publication-authorization receipt plus a valid approval receipt and a hash-bound publication receipt with authenticated remote readback for every target channel.
 
 `CANDIDATE_SAFE != READY_FOR_HUMAN_REVIEW != APPROVED != PUBLISHED`.
+
+## Evidence observations and V2 migration
+Observed human decisions and remote effects may be recorded without upgrading authority or publication state.
+`content_human_decision_observations_v1.json` records who was observed to decide separately from who serialized the observation.
+`content_publication_observations_v1.json` records authenticated remote effects, including provider request/job IDs and multiple remote records per logical channel.
+
+`HUMAN_DECISION_OBSERVATION != HUMAN_SIGNED_RECEIPT`.
+`PUBLICATION_OBSERVATION != PUBLICATION_AUTHORIZATION != PUBLISHED`.
+`OBSERVED_REMOTE_EFFECT != RETROACTIVE_AUTHORITY`.
+
+`CONTENT_PUBLICATION_RECEIPT_SCHEMA_V2.json` can represent multiple remote records for one logical channel and binds provider request/job IDs.
+V2 remains additive evidence infrastructure; publication state is still governed by the existing fail-closed publication contract.
+
+## Scoped one-shot execution grants
+The base policy remains `agent_may_publish=false` and `AUTO_PUBLISH=NO_GO`.
+An observation by itself never grants execution authority.
+
+A reviewed `CONTENT_EXECUTION_GRANT_SCHEMA_V1` grant may authorize a bounded remote publication attempt only when all of the following hold:
+- its human publication decision and one-shot override observations already exist in the immutable authority-anchor commit named by policy;
+- at issuance, the grant scope equals exactly the currently unobserved item×channel targets among `APPROVED` content; once effective on `main`, its issuance allowlists, counters and scope hash are immutable and later effects are recorded only as observations;
+- the remote account identity matches the canonical distribution lock;
+- the grant is one-shot, time-bounded, non-standing, exhaustible and revocation-required;
+- the grant itself is present on `main` before any newly authorized remote effect occurs.
+
+This scoped grant is an execution capability, not a human-signed receipt. It does not satisfy the separate receipt chain required to promote an item to `PUBLISHED`.
+
+Terminal grants retain the immutable issuance snapshot. Their current unobserved targets are derived from the observation ledger and must remain a subset of that issuance scope; terminalization may change lifecycle fields but must not rewrite the authority that was originally issued.
 
 ## Historical kits
 Recovered Week 1 and Week 2 HTML kits are source material only.
@@ -54,28 +80,12 @@ Sensitive actions remain human-supervised. No ROI guarantee.
 Canonical public domain: `https://rumbo.verso.fans`.
 
 ## Canonical Week 1
-### W1-01 — Brand introduction
-Lane: `RUMBO_BRAND` · Claim: `BUILT` · State: `CANDIDATE_SAFE`
+The authoritative copy, claim class and publication state for each item live only in `content_registry_v2.json`.
+This canon names the governed concepts without duplicating mutable item state or copy.
 
-La IA no debería quitarte el control de tu negocio. Debería ayudarte a ordenar mejor lo que ya pasa todos los días.
-RUMBO IA construye sistemas de CRM y automatización con IA para pequeñas empresas.
-El producto está construido y los pilotos controlados están en preparación.
-Construimos. Probamos. Auditamos.
-### W1-02 — Process-first education
-Lane: `RUMBO_BRAND` · Claim: `BUILT` · State: `CANDIDATE_SAFE`
-
-Cinco procesos para revisar antes de sumar más trabajo manual: preguntas repetitivas,
-registro de consultas, seguimientos pendientes, clasificación inicial de oportunidades
-y consulta de información interna aprobada.
-Primero entender el proceso, después automatizarlo y recién entonces medir si mejoró.
-
-### W1-03 — Commercial entry
-Lane: `RUMBO_BRAND` · Claim: `BUILT` · State: `CANDIDATE_SAFE`
-
-El Revenue Recovery Sprint toma un único flujo comercial durante 14 días.
-Se define alcance y línea base, se automatiza solo el circuito acordado,
-se mantiene supervisión humana y se mide antes de afirmar resultados.
-Precio actual: USD 149, pago único antes del inicio. No se garantiza ROI.
+- `W1-01`: brand introduction.
+- `W1-02`: process-first education.
+- `W1-03`: bounded commercial entry for Revenue Recovery Sprint.
 
 ## Week 2 reconciliation
 - Education about automation: preserve concept; rewrite to current claim vocabulary.
@@ -88,7 +98,7 @@ Precio actual: USD 149, pago único antes del inicio. No se garantiza ROI.
 
 ## EP001
 Working title: **Construí un sistema para que ChatGPT y Codex no pierdan el contexto**.
-Series: `RUMBO Labs`. State: `SPECIFIED_NOT_RENDERED`.
+Series: `RUMBO IA`. State: `SPECIFIED_NOT_RENDERED`.
 Rendering, upload and publication require separate receipts.
 
 ## Visual and channel boundary
@@ -105,7 +115,23 @@ A publish-capable connection is not profile-edit authority; a draft is not publi
 - `AGENT_MAY_ISSUE_APPROVAL_RECEIPT = FALSE`.
 - `APPROVED != PUBLISHED`.
 - `PUBLISHED_ONCE != AUTO_PUBLISH_AUTHORITY`.
+- `PUBLISHED_REQUIRES_EXPLICIT_HUMAN_PUBLICATION_AUTHORIZATION`.
+- `PUBLISHED_REQUIRES_HASH_BOUND_PUBLICATION_RECEIPT`.
+- `PUBLISHED_REQUIRES_PER_CHANNEL_READBACK_PASS`.
+- `PUBLISHED_BINDS_CURRENT_DISTRIBUTION_LOCK_SHA256`.
+- `PUBLISHED_BINDS_CANONICAL_REMOTE_ACCOUNT`.
+- `AGENT_MAY_PUBLISH = FALSE` as the standing/base policy.
+- `SCOPED_ONE_SHOT_GRANT != STANDING_AGENT_PERMISSION`.
+- `SCOPED_ONE_SHOT_GRANT != PUBLICATION_AUTHORIZATION_RECEIPT`.
+- `EXECUTION_GRANT_ISSUANCE_SCOPE = EXACT_UNOBSERVED_APPROVED_TARGETS_AT_ISSUANCE`.
+- `TERMINAL_GRANT_CURRENT_MISSING_SUBSET_OF_ISSUANCE_SCOPE = TRUE`.
+- `EXECUTION_GRANT_REQUIRES_PREEXISTING_AUTHORITY_ANCHOR`.
 - `MEASURED_CLAIM_REQUIRES_EVIDENCE_RECEIPT`.
 - `PERSONAL_BRAND != RUMBO_BRAND`.
 - `UNKNOWN_IDENTITY = SAFE_STOP`.
+- `OBSERVED_HUMAN_DECISION != HUMAN_SIGNED_RECEIPT`.
+- `OBSERVED_REMOTE_EFFECT != CANONICAL_PUBLISHED`.
+- `OBSERVATIONS_GRANT_AUTHORITY = FALSE`.
+- `OBSERVATIONS_PROMOTE_STATE = FALSE`.
+- `PUBLICATION_RECEIPT_V2_SUPPORTS_MULTI_REMOTE_RECORD_CHANNELS`.
 - `AUTO_PUBLISH = NO_GO` unless a future reviewed policy explicitly changes this invariant.

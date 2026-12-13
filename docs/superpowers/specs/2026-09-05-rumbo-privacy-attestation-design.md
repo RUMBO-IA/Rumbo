@@ -28,8 +28,8 @@ The attestation is valid only when all of these values match policy:
 - accepted event: `push` when the requested base starts with `probe/safe-merge-`;
 - head SHA: exactly the requested candidate SHA;
 - conclusion: `success`;
-- workflow file Git blob: `3ab38299fd55f9182e9e10834b04550cc832557a`;
-- workflow file SHA-256: `e7fd1d50d447ac9ffcc255766d14cab0f41979d9115607845745943bb8e0d96b`.
+- workflow file Git blob: `1cb3ed7881961516b54fb5ab663890914440463a`;
+- workflow file SHA-256: `b2f9e4919268b618e6d601c0e9280df8b376a9dec338e71483d3c4a551795bc6`.
 
 The two workflow digests pin the reviewed workflow content. A future workflow change requires a separate review and explicit policy update before its runs can authorize G3.
 

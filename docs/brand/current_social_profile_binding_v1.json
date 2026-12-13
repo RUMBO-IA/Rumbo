@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "channel": "X",
+  "public_handle": "RumboIAx",
+  "account_identity": "handle:RumboIAx",
+  "profile_url": "https://x.com/RumboIAx",
+  "state": "VERIFIED",
+  "readback": {
+    "status": "PASS",
+    "source": "authenticated_browser_profile_readback",
+    "observed_at": "2026-12-04T17:41:00-03:00",
+    "visible_profile_handle": "@RumboIAx",
+    "visible_profile_name": "RUMBO IA"
+  },
+  "scope": "current_public_profile_navigation_and_future_publication_binding",
+  "historical_distribution_ref": "docs/brand/distribution_lock_v1.json",
+  "historical_observations_immutable": true,
+  "invariant": "CURRENT_X_BINDING_DOES_NOT_REWRITE_HISTORICAL_PUBLICATION_EVIDENCE"
+}

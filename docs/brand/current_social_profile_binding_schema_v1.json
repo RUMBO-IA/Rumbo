@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RUMBO current X profile binding v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "channel",
+    "public_handle",
+    "account_identity",
+    "profile_url",
+    "state",
+    "readback",
+    "scope",
+    "historical_distribution_ref",
+    "historical_observations_immutable",
+    "invariant"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "channel": {
+      "const": "X"
+    },
+    "public_handle": {
+      "const": "RumboIAx"
+    },
+    "account_identity": {
+      "const": "handle:RumboIAx"
+    },
+    "profile_url": {
+      "const": "https://x.com/RumboIAx"
+    },
+    "state": {
+      "const": "VERIFIED"
+    },
+    "readback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "source",
+        "observed_at",
+        "visible_profile_handle",
+        "visible_profile_name"
+      ],
+      "properties": {
+        "status": {
+          "const": "PASS"
+        },
+        "source": {
+          "const": "authenticated_browser_profile_readback"
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "visible_profile_handle": {
+          "const": "@RumboIAx"
+        },
+        "visible_profile_name": {
+          "const": "RUMBO IA"
+        }
+      }
+    },
+    "scope": {
+      "const": "current_public_profile_navigation_and_future_publication_binding"
+    },
+    "historical_distribution_ref": {
+      "const": "docs/brand/distribution_lock_v1.json"
+    },
+    "historical_observations_immutable": {
+      "const": true
+    },
+    "invariant": {
+      "const": "CURRENT_X_BINDING_DOES_NOT_REWRITE_HISTORICAL_PUBLICATION_EVIDENCE"
+    }
+  }
+}
