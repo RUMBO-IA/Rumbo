@@ -93,7 +93,7 @@ class PublisherSupportSemanticsRegressionTests(unittest.TestCase):
             ("Agent Reliability", "Product A"),
             ("Guardian", "Product B"),
             ("RUMBO CRM", "Product C"),
-            ("mailto:sebastian@rumbo.verso.fans", "mailto:other@example.com"),
+            ("mailto:sebastian@rumbo.verso.fans", "mailto:other@localhost"),
             ("/openai-privacy", "/privacy"),
             ("/openai-terms", "/terms"),
             ("Do not send passwords", "Describe what happened"),
