@@ -1,4 +1,7 @@
 ﻿import sys
+import os
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -61,8 +64,36 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertNotIn("Private Committer Name", gate.APPROVED_COMMITTER_NAMES)
         self.assertIn("GitHub", gate.APPROVED_COMMITTER_NAMES)
 
-    def test_full_ancestry_metadata_scan_passes_current_clean_history(self):
+    def test_full_ancestry_metadata_scan_checks_ancestors_of_approved_head(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        self.enterContext(mock.patch.dict(os.environ, env, clear=True))
+        self.enterContext(mock.patch.object(gate, "ROOT", root))
+
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+        def commit(name, email):
+            git(
+                "-c", f"user.name={name}", "-c", f"user.email={email}",
+                "commit", "--allow-empty", "--no-gpg-sign", "-qm", "Fixture commit",
+            )
+            return git("rev-parse", "HEAD")
+
+        approved_email = "293577326+fscfede-beep@users.noreply.github.com"
+        git("init", "--quiet", "--template=")
+        commit("fscfede-beep", approved_email)
+        commit("fscfede-beep", approved_email)
         self.assertEqual(gate.commit_metadata_violations("HEAD", set()), [])
+
+        rejected = commit("Synthetic Private Name", "fixture" + "@" + "example.test")
+        commit("fscfede-beep", approved_email)
+        fields = ("author-name", "author-email", "committer-name", "committer-email")
+        self.assertCountEqual(
+            gate.commit_metadata_violations("HEAD", set()),
+            [f"git:commit:{rejected}:{field}" for field in fields],
+        )
 
     def test_metadata_scan_refs_include_selected_ref_and_all_public_refs(self):
         env = {
