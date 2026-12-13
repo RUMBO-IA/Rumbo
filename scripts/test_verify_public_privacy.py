@@ -61,8 +61,30 @@ class PrivacyGateRegressionTests(unittest.TestCase):
         self.assertNotIn("Private Committer Name", gate.APPROVED_COMMITTER_NAMES)
         self.assertIn("GitHub", gate.APPROVED_COMMITTER_NAMES)
 
-    def test_full_ancestry_metadata_scan_passes_current_clean_history(self):
-        self.assertEqual(gate.commit_metadata_violations("HEAD", set()), [])
+    def test_full_ancestry_metadata_scan_checks_parent_metadata(self):
+        head, parent = "a" * 40, "b" * 40
+        head_metadata = (
+            "fscfede-beep\0" "293577326+fscfede-beep@users.noreply.github.com\0"
+            "GitHub\0" "noreply@github.com\n"
+        )
+        parent_metadata = (
+            "RUMBO Privacy Automation\0" "41898282+github-actions[bot]@users.noreply.github.com\0"
+            "GitHub\0" "noreply@github.com\n"
+        )
+        show = ("git", "show", "-s", "--format=%an%x00%ae%x00%cn%x00%ce")
+        git_outputs = {
+            ("git", "rev-list", "HEAD"): f"{head}\n{parent}\n",
+            (*show, head): head_metadata,
+            (*show, parent): parent_metadata,
+        }
+        with mock.patch.object(
+            gate.subprocess, "check_output", side_effect=lambda args, **_: git_outputs[tuple(args)]
+        ):
+            self.assertEqual(gate.commit_metadata_violations("HEAD", set()), [])
+            self.assertEqual(
+                gate.commit_metadata_violations("HEAD", {gate.sha("RUMBO Privacy Automation")}),
+                [f"git:commit:{parent}:author-name"],
+            )
 
     def test_metadata_scan_refs_include_selected_ref_and_all_public_refs(self):
         env = {
