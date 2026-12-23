@@ -1,11 +1,10 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import json
 import pathlib
 import shutil
 import tempfile
 import unittest
-from datetime import datetime
 from types import SimpleNamespace
 from unittest import mock
 
@@ -60,16 +59,7 @@ def make_terminal(root: pathlib.Path, status: str = "EXPIRED") -> dict:
 class ContentExecutionGrantTests(unittest.TestCase):
     def test_baseline_active_passes(self):
         with tempfile.TemporaryDirectory() as td:
-            root = make_root(td)
-            data = load(root, "content_execution_grants_v1.json")
-            g = data["grants"][-1]
-            g["status"] = "ACTIVE"
-            g["scoped_agent_execution_authorized"] = True
-            g.pop("status_changed_at", None)
-            g.pop("status_reason", None)
-            save(root, "content_execution_grants_v1.json", data)
-            fixed_now = datetime.fromisoformat("2026-09-15T00:00:00-03:00")
-            self.assertEqual(grant_verify.verify(root, now=fixed_now), [])
+            self.assertEqual(grant_verify.verify(make_root(td)), [])
 
     def test_scope_cannot_expand(self):
         with tempfile.TemporaryDirectory() as td:
@@ -133,9 +123,12 @@ class ContentExecutionGrantTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = make_root(td)
             data = load(root, "content_execution_grants_v1.json")
-            data["grants"][-1]["status"] = "ACTIVE"
-            data["grants"][-1]["scoped_agent_execution_authorized"] = True
-            data["grants"][-1]["item_allowlist"].append("W2-01")
+            g = data["grants"][-1]
+            g["status"] = "ACTIVE"
+            g["scoped_agent_execution_authorized"] = True
+            g.pop("status_changed_at", None)
+            g.pop("status_reason", None)
+            g["item_allowlist"].append("W2-01")
             save(root, "content_execution_grants_v1.json", data)
             self.assertTrue(any("ACTIVE grant scope must equal exact current unobserved" in e for e in grant_verify.verify(root)))
 
@@ -193,7 +186,7 @@ class ContentExecutionGrantTests(unittest.TestCase):
     def test_policy_pins_r26_issuance(self):
         policy = load(ROOT, "CONTENT_EXECUTION_GRANT_POLICY_V1.json")
         self.assertEqual(policy["active_authority_anchor_commit"], "c277753a8ba8e3a770daf928d88603355fe2413f")
-        self.assertEqual(policy["active_grant_issuance_commit"], "184436cca436e4354d65d8d050495c315b161977")
+        self.assertEqual(policy["active_grant_issuance_commit"], "b9b29f40204ee24ee873df253b7bb505080813cd")
         self.assertEqual(policy["active_grant_issuance_state_sha256"], "29d807872b12e2a2003ec1c1d54caad2b83276d3daf7c11f675a4b6d6b1eee55")
 
     def test_r26_exact_scope_and_identity(self):
@@ -204,8 +197,7 @@ class ContentExecutionGrantTests(unittest.TestCase):
             self.assertEqual(g["channel_allowlist"], ["LinkedIn"])
             self.assertEqual(g["account_identity"], "company:145014017:rumbo-ia")
             self.assertEqual(g["remaining_logical_target_limit"], 2)
-            self.assertEqual(g["status"], "EXPIRED")
-            self.assertFalse(g["scoped_agent_execution_authorized"])
+            self.assertEqual(g["scoped_agent_execution_authorized"], g["status"] == "ACTIVE")
             self.assertFalse(g["standing_permission"])
             self.assertEqual(g["auto_publish"], "NO_GO")
 

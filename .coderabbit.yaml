@@ -1,0 +1,120 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v3.json
+# RUMBO-IA/Rumbo (product) — CodeRabbit Advanced trial (V3)
+version: 3
+language: en-US
+inheritance: false
+
+reviews:
+  behavior:
+    profile: assertive
+    path_filters:
+      - "!**/node_modules/**"
+      - "!**/dist/**"
+      - "!**/build/**"
+      - "!**/.next/**"
+      - "!**/coverage/**"
+      - "!**/*.min.js"
+      - "!**/package-lock.json"
+      - "!**/pnpm-lock.yaml"
+      - "!**/*.png"
+      - "!**/*.jpg"
+      - "!**/*.webp"
+      - "!**/*.zip"
+    security_risk_instructions: >-
+      Public/product surface. Privacy boundaries, CSP, header verifiers, and
+      any client-exposed tokens are high security risk. Do not conflate this
+      repo's SHAs with rumbo-control-queue governance SHAs.
+    merge_risk_instructions: >-
+      High: security headers, auth, SIWC, privacy deny-lists, CI that gates
+      secrets. Moderate: adapters (Grok/OpenAI), distribution. Low: docs.
+    code_guidelines:
+      enabled: true
+      filePatterns:
+        - "**/AGENTS.md"
+        - "**/.cursor/rules/**"
+        - "**/CLAUDE.md"
+    multi_repo_analysis:
+      automatic_linking_mode: disabled
+      linked_repositories:
+        - repository: RUMBO-IA/rumbo-control-queue
+          instructions: >-
+            Governed control plane. Separate SHA authority. Review for cross-repo
+            contract breaks only; never merge control SHAs into product narrative.
+    auto_approvals:
+      enabled: false
+      allow_author_approval: true
+    status:
+      progress_updates: true
+      fail_on_error: false
+
+  auto_review:
+    enabled: true
+    incremental_review: true
+    pause_after_reviewed_commits: 8
+    drafts: false
+    labels:
+      - "!wip"
+      - "!hold"
+      - "!no-review"
+
+  output:
+    review_info: true
+    review_details: true
+    summary:
+      placement: description
+      placeholder: "@coderabbitai summary"
+      instructions: >-
+        Focus on privacy, CSP, secrets leakage, and public-surface regressions.
+    walkthrough:
+      collapse: true
+      review_status: true
+      changed_files_summary: true
+      related_issues: true
+      related_prs: true
+    chat:
+      allow_non_org_members: true
+    metadata:
+      labels:
+        mode: suggest
+        instructions:
+          - label: security
+            instructions: Privacy, CSP, secrets, auth, or header verification.
+          - label: public-surface
+            instructions: Changes visible to end users or CDN/headers.
+          - label: docs-only
+            instructions: Documentation only with no runtime impact.
+
+  tools:
+    ast-grep:
+      enabled: true
+      essential_rules: true
+    shellcheck:
+      enabled: true
+    eslint:
+      enabled: true
+    biome:
+      enabled: true
+    gitleaks:
+      enabled: true
+    trufflehog:
+      enabled: true
+    actionlint:
+      enabled: true
+    zizmor:
+      enabled: true
+    opengrep:
+      enabled: true
+    semgrep:
+      enabled: true
+    dotenvLint:
+      enabled: true
+    osvScanner:
+      enabled: true
+    reactDoctor:
+      enabled: true
+    htmlhint:
+      enabled: true
+    markdownlint:
+      enabled: true
+    github-checks:
+      enabled: true

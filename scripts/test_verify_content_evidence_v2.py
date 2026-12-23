@@ -11,6 +11,7 @@ from scripts import verify_content_evidence_v2 as evidence
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FILES = (
     "content_registry_v2.json", "distribution_lock_v1.json",
+    "current_social_profile_binding_v1.json", "current_social_profile_binding_schema_v1.json",
     "CONTENT_HUMAN_DECISION_OBSERVATION_SCHEMA_V1.json",
     "CONTENT_PUBLICATION_OBSERVATION_SCHEMA_V1.json",
     "CONTENT_PUBLICATION_RECEIPT_SCHEMA_V2.json",
@@ -73,6 +74,87 @@ class ContentEvidenceV2Tests(unittest.TestCase):
             data["observations"][0]["content_sha256"] = "0" * 64
             save(root, "content_publication_observations_v1.json", data)
             self.assertTrue(any("content_sha256 mismatch" in e for e in evidence.verify(root)))
+
+    def test_current_profile_binding_remains_separate_from_prior_observations(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_root(td)
+            self.assertEqual(evidence.verify(root), [])
+
+    def test_current_profile_binding_rejects_non_object_json(self):
+        for filename in (
+            "current_social_profile_binding_v1.json",
+            "current_social_profile_binding_schema_v1.json",
+        ):
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as td:
+                root = make_root(td)
+                (root / "docs/brand" / filename).write_text("[]", encoding="utf-8")
+                errors = evidence.verify(root)
+                self.assertTrue(
+                    any("must be a JSON object" in error for error in errors),
+                    errors,
+                )
+
+    def test_current_x_observation_can_be_recorded_without_rewriting_history(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_root(td)
+            registry = load(root, "content_registry_v2.json")
+            item_id = "TEST-CURRENT-X-POSTCUTOVER"
+            copy = "Synthetic current-profile observation fixture."
+            registry["items"].append({
+                "id": item_id,
+                "lane": "RUMBO_BRAND",
+                "identity": "RUMBO IA",
+                "claim_class": "BUILT",
+                "publication_state": "SOURCE_MATERIAL",
+                "evidence_refs": [],
+                "publication_receipt": None,
+                "copy": copy,
+                "target_channels": ["X"],
+            })
+            save(root, "content_registry_v2.json", registry)
+            ledger = load(root, "content_publication_observations_v1.json")
+            original_history = [
+                dict(obs) for obs in ledger["observations"]
+                if obs.get("channel") == "X"
+            ]
+            ledger["observations"].append({
+                "schema_version": 1,
+                "item_id": item_id,
+                "channel": "X",
+                "content_sha256": evidence._copy_sha(copy),
+                "account_identity": "handle:RumboIAx",
+                "provider": "Upload-Post",
+                "provider_request_id": "test-current-x-request",
+                "provider_job_id": "test-current-x-job",
+                "account_binding_ref": "docs/brand/current_social_profile_binding_v1.json",
+                "remote_records": [{
+                    "remote_id": "test-current-x-remote",
+                    "remote_url": "https://x.com/RumboIAx/status/test-current-x-remote",
+                    "published_at": "2026-12-04T18:00:00-03:00",
+                    "readback_at": "2026-12-04T18:01:00-03:00",
+                    "readback_status": "PASS",
+                    "record_role": "ROOT",
+                }],
+                "authority_chain_state": "OBSERVED_REMOTE_EFFECT_OUTSIDE_COMPLETE_CANONICAL_AUTHORITY_CHAIN",
+                "canonical_promotion": "NO_GO",
+            })
+            ledger["coverage"]["logical_targets_observed"] += 1
+            ledger["coverage"]["physical_remote_records"] += 1
+            save(root, "content_publication_observations_v1.json", ledger)
+            self.assertEqual(evidence.verify(root), [])
+            checked_history = load(root, "content_publication_observations_v1.json")
+            self.assertEqual(checked_history["observations"][:len(original_history)], ledger["observations"][:len(original_history)])
+
+
+    def test_current_profile_binding_rejects_old_handle(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_root(td)
+            binding = load(root, "current_social_profile_binding_v1.json")
+            binding["public_handle"] = "RumboAGI"
+            binding["account_identity"] = "handle:RumboAGI"
+            binding["profile_url"] = "https://x.com/RumboAGI"
+            save(root, "current_social_profile_binding_v1.json", binding)
+            self.assertTrue(any("current X profile binding public_handle mismatch" in e for e in evidence.verify(root)))
 
     def test_observation_account_identity_must_match_distribution_lock(self):
         with tempfile.TemporaryDirectory() as td:

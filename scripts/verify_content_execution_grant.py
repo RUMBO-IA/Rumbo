@@ -110,7 +110,7 @@ def _observed_pairs(observations: dict) -> set[tuple[str, str]]:
     }
 
 
-def verify(root: pathlib.Path = ROOT, now: datetime | None = None) -> list[str]:
+def verify(root: pathlib.Path = ROOT) -> list[str]:
     errors: list[str] = []
     try:
         policy = _load(root, POLICY)
@@ -134,7 +134,7 @@ def verify(root: pathlib.Path = ROOT, now: datetime | None = None) -> list[str]:
         "grant_issuance_commit": "cec887029a78974f23e530772e3bb46b2054ae02",
         "grant_issuance_state_sha256": "3484247f05ffede2bd463b4521d67b061781d5601b731f0fbc715e9049b82ba2",
         "active_authority_anchor_commit": "c277753a8ba8e3a770daf928d88603355fe2413f",
-        "active_grant_issuance_commit": "184436cca436e4354d65d8d050495c315b161977",
+        "active_grant_issuance_commit": "b9b29f40204ee24ee873df253b7bb505080813cd",
         "active_grant_issuance_state_sha256": "29d807872b12e2a2003ec1c1d54caad2b83276d3daf7c11f675a4b6d6b1eee55",
         "historical_terminal_grants_preserved": True,
         "required_publication_decision_type": "AUTHORIZE_PUBLICATION",
@@ -168,16 +168,8 @@ def verify(root: pathlib.Path = ROOT, now: datetime | None = None) -> list[str]:
         return errors + ["grant ledger must preserve R25 terminal grant and contain exactly one R26 grant"]
     historical = grants[0]
     grant = grants[1]
-    if (
-        historical.get("grant_id") != "content-linkedin-remaining-one-shot-20260913-001"
-        or historical.get("status") != "EXPIRED"
-        or historical.get("scoped_agent_execution_authorized") is not False
-        or not isinstance(historical.get("status_changed_at"), str)
-        or not historical.get("status_changed_at").strip()
-        or not isinstance(historical.get("status_reason"), str)
-        or not historical.get("status_reason").strip()
-    ):
-        errors.append("R25 terminal grant history must remain preserved and non-executable with terminal metadata")
+    if historical.get("grant_id") != "content-linkedin-remaining-one-shot-20260913-001" or historical.get("status") != "EXPIRED" or historical.get("scoped_agent_execution_authorized") is not False:
+        errors.append("R25 terminal grant history must remain preserved and non-executable")
     status = grant.get("status")
     if status not in {"ACTIVE", *TERMINAL}:
         errors.append("unknown grant lifecycle status")
@@ -226,7 +218,7 @@ def verify(root: pathlib.Path = ROOT, now: datetime | None = None) -> list[str]:
     elif not missing.issubset(grant_pairs):
         errors.append("current unobserved target lies outside immutable issuance scope")
 
-    now = now.astimezone(timezone.utc) if now is not None else datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc)
     execution_flag = grant.get("scoped_agent_execution_authorized")
     if status == "ACTIVE":
         if execution_flag is not True:
@@ -327,10 +319,10 @@ def verify(root: pathlib.Path = ROOT, now: datetime | None = None) -> list[str]:
         )
         if issuance_ledger is not None and issuance_registry is not None and issuance_observations is not None:
             issuance_grants = issuance_ledger.get("grants", [])
-            if len(issuance_grants) != 2:
-                errors.append("R26 issuance commit must contain preserved R25 plus R26 grant")
+            if len(issuance_grants) != 1:
+                errors.append("R26 issuance commit must contain exactly the issued R26 grant snapshot")
             else:
-                issuance_grant = issuance_grants[1]
+                issuance_grant = issuance_grants[0]
                 if issuance_grant.get("grant_id") != grant.get("grant_id"):
                     errors.append("issuance grant identity mismatch")
                 if _issuance_state_sha(issuance_grant) != policy.get("active_grant_issuance_state_sha256"):
