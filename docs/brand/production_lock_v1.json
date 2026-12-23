@@ -10,6 +10,6 @@
   "domain": "rumbo.verso.fans",
   "project_id": "prj_ja64KXsOwlIqUawUyBe8VYu4Gc2i",
   "status": "AUTHORIZED",
-  "transaction_state": "PROMOTION_PREPARED",
+  "transaction_state": "PROMOTION_COMPLETED",
   "invariant": "MAIN_ADVANCE != PRODUCTION_AUTHORITY"
 }
