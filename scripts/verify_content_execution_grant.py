@@ -168,8 +168,18 @@ def verify(root: pathlib.Path = ROOT) -> list[str]:
         return errors + ["grant ledger must preserve R25 terminal grant and contain exactly one R26 grant"]
     historical = grants[0]
     grant = grants[1]
-    if historical.get("grant_id") != "content-linkedin-remaining-one-shot-20260913-001" or historical.get("status") != "EXPIRED" or historical.get("scoped_agent_execution_authorized") is not False:
-        errors.append("R25 terminal grant history must remain preserved and non-executable")
+    if _issuance_state_sha(historical) != policy.get("grant_issuance_state_sha256"):
+        errors.append("R25 issuance history differs from retained issuance-state digest")
+    if (
+        historical.get("grant_id") != "content-linkedin-remaining-one-shot-20260913-001"
+        or historical.get("status") != "EXPIRED"
+        or historical.get("scoped_agent_execution_authorized") is not False
+        or not isinstance(historical.get("status_changed_at"), str)
+        or not historical.get("status_changed_at").strip()
+        or not isinstance(historical.get("status_reason"), str)
+        or not historical.get("status_reason").strip()
+    ):
+        errors.append("R25 terminal grant history must remain preserved and non-executable with terminal metadata")
     status = grant.get("status")
     if status not in {"ACTIVE", *TERMINAL}:
         errors.append("unknown grant lifecycle status")

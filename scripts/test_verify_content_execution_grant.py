@@ -173,6 +173,22 @@ class ContentExecutionGrantTests(unittest.TestCase):
             save(root, "content_execution_grants_v1.json", data)
             self.assertTrue(any("issuance snapshot differs" in e for e in grant_verify.verify(root)))
 
+    def test_r25_issuance_digest_rejects_counter_rewrite(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_root(td)
+            data = load(root, "content_execution_grants_v1.json")
+            data["grants"][0]["observed_logical_targets_before_grant"] = 5
+            save(root, "content_execution_grants_v1.json", data)
+            self.assertTrue(any("R25 issuance history differs" in e for e in grant_verify.verify(root)))
+
+    def test_r25_terminal_metadata_is_required(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_root(td)
+            data = load(root, "content_execution_grants_v1.json")
+            data["grants"][0].pop("status_reason")
+            save(root, "content_execution_grants_v1.json", data)
+            self.assertTrue(any("terminal metadata" in e for e in grant_verify.verify(root)))
+
     def test_missing_target_outside_issuance_scope_fails_closed(self):
         with tempfile.TemporaryDirectory() as td:
             root = make_root(td)
