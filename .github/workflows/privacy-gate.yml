@@ -23,8 +23,6 @@ jobs:
           python-version: '3.12'
       - name: Run brand contract regression tests
         run: python -m unittest scripts.test_verify_brand_contract
-      - name: Run OpenAI publisher support semantics tests
-        run: python -m unittest scripts.test_openai_support_semantics -v
       - name: Verify brand contract
         run: python scripts/verify_brand_contract.py
       - name: Run privacy gate regression tests

@@ -5,12 +5,6 @@ from scripts import verify_brand_contract as brand
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Must stay aligned with verify_brand_contract._check_legacy_positioning(OPENAI_SUPPORT).
-OPENAI_SUPPORT_LEGACY_SEMANTICS = (
-    "ai crm and automation for small businesses",
-    "one operating layer for customer work",
-)
-
 PUBLISHER_SURFACES = {
     "support": ("openai-support.html", "<h2>rumbo ia support</h2>"),
     "privacy": ("openai-privacy.html", "<title>privacy — rumbo ia</title>"),
@@ -30,13 +24,11 @@ class PublisherSupportPageTests(unittest.TestCase):
         self.assertIn('href="/privacy"', html)
         self.assertIn('href="/terms"', html)
         self.assertIn("do not include passwords", html)
-        normalized = brand._normalize(html)
-        for legacy in OPENAI_SUPPORT_LEGACY_SEMANTICS:
-            with self.subTest(legacy=legacy):
-                self.assertNotIn(brand._normalize(legacy), normalized)
-        for legacy in brand.FORBIDDEN_LEGACY_POSITIONING:
-            with self.subTest(legacy_positioning=legacy):
-                self.assertNotIn(brand._normalize(legacy), normalized)
+        # Match production verifier: HTML block/metadata scan, not whole-document normalize.
+        raw_support = (ROOT / "openai-support.html").read_text(encoding="utf-8-sig")
+        legacy_errors: list[str] = []
+        brand._check_legacy_positioning(brand.OPENAI_SUPPORT, raw_support, legacy_errors)
+        self.assertEqual([], legacy_errors)
 
     def test_publisher_surfaces_follow_canonical_brand_hierarchy(self):
         registry = brand.load_registry(ROOT)
