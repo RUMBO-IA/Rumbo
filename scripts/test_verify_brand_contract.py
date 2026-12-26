@@ -90,6 +90,25 @@ class BrandContractTests(unittest.TestCase):
         self.assertFalse(brand._contains_alias("**RumboIA**x", "RumboIA"))
         self.assertFalse(brand._contains_alias("@Rumbo_IAx", "RumboIA"))
 
+    def test_alias_matcher_decodes_html_entities_without_joining_lines(self):
+        self.assertTrue(brand._contains_alias("Rumbo&nbsp;AI", "Rumbo AI"))
+        self.assertTrue(brand._contains_alias("Rumbo&#32;AI", "Rumbo AI"))
+        self.assertTrue(brand._contains_alias("RUMBO&#46;AI", "RUMBO.AI"))
+        self.assertTrue(brand._contains_alias("Avan&#122;a", "Avanza"))
+        self.assertTrue(brand._contains_alias("*Rumbo&nbsp;AI*", "Rumbo AI"))
+        self.assertTrue(brand._contains_alias("Rumbo&#32;IA&#32;CRM", "Rumbo IA CRM"))
+        self.assertFalse(brand._contains_alias("Rumbo\nAI", "Rumbo AI"))
+        self.assertFalse(brand._contains_alias("RUMBO IA", "Rumbo AI"))
+        self.assertFalse(brand._contains_alias("https://x.com/RumboIA_news", "RumboIA"))
+
+    def test_entity_encoded_alias_is_rejected_on_publisher_support(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td); make_surface(root)
+            page = root / "openai-support.html"
+            page.write_text(page.read_text(encoding="utf-8") + "<p>Rumbo&nbsp;AI</p>", encoding="utf-8")
+            errors = brand.verify(root)
+            self.assertTrue(any("openai-support.html" in e and "Rumbo AI" in e for e in errors))
+
     def test_openai_support_is_required(self):
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td); make_surface(root)

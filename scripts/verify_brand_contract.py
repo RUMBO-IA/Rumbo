@@ -159,8 +159,13 @@ def _check_legacy_positioning(rel: pathlib.Path, text: str, errors: list[str]) -
 
 
 def _contains_alias(text: str, alias: str) -> bool:
-    """Match rendered public aliases, not emphasis delimiters or embedded handles."""
-    rendered = _strip_markdown_emphasis(text)
+    """Match rendered public aliases, not emphasis delimiters or embedded handles.
+
+    HTML entities and non-breaking spaces are decoded first. Newlines are left
+    intact so adjacent lines do not form an alias.
+    """
+    rendered = unescape(text).replace("\u00a0", " ").replace("\t", " ")
+    rendered = _strip_markdown_emphasis(rendered)
     token_pattern = rf"(?<![A-Za-z0-9@_]){re.escape(alias)}(?![A-Za-z0-9_])"
     return re.search(token_pattern, rendered, flags=re.IGNORECASE) is not None
 
