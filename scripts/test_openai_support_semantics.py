@@ -13,8 +13,17 @@ PUBLISHER_SURFACES = {
 
 
 class PublisherSupportPageTests(unittest.TestCase):
+    def test_publisher_surface_map_matches_verifier_contract(self):
+        expected = {brand.OPENAI_SUPPORT, *brand.OPENAI_LEGAL}
+        covered = {Path(filename) for filename, _ in PUBLISHER_SURFACES.values()}
+        self.assertEqual({rel.as_posix() for rel in expected}, {rel.as_posix() for rel in covered})
+        self.assertNotIn(brand.OPENAI_SUPPORT.name, brand.HUMAN_CONTROL_EXEMPT_NAMES)
+        for rel in brand.OPENAI_LEGAL:
+            self.assertIn(rel.name, brand.HUMAN_CONTROL_EXEMPT_NAMES)
+
     def test_openai_support_is_dedicated_support_surface(self):
-        html = (ROOT / "openai-support.html").read_text(encoding="utf-8-sig").lower()
+        raw_support = (ROOT / "openai-support.html").read_text(encoding="utf-8-sig")
+        html = raw_support.lower()
         self.assertIn("<title>rumbo ia | operational ai systems support</title>", html)
         self.assertIn("support for <em>bounded, human-controlled operational ai.</em>", html)
         for pillar in ("revenue recovery", "agent reliability", "guardian"):
@@ -24,8 +33,8 @@ class PublisherSupportPageTests(unittest.TestCase):
         self.assertIn('href="/privacy"', html)
         self.assertIn('href="/terms"', html)
         self.assertIn("do not include passwords", html)
+        self.assertIsNotNone(brand.HUMAN_CONTROL.search(raw_support))
         # Match production verifier: HTML block/metadata scan, not whole-document normalize.
-        raw_support = (ROOT / "openai-support.html").read_text(encoding="utf-8-sig")
         legacy_errors: list[str] = []
         brand._check_legacy_positioning(brand.OPENAI_SUPPORT, raw_support, legacy_errors)
         self.assertEqual([], legacy_errors)
