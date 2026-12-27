@@ -63,12 +63,12 @@ This means only that a matching contract is proven within its declared scope. It
 
 ## Runtime evidence (summary reference)
 
-Reported summary counters from external control-plane acceptance runs (`NOT_VERIFIED_IN_PUBLIC_REPO` — raw run artifacts and logs live outside this public repository and must be inspected directly in the canonical control plane before relying on them):
+Reported summary counters from external acceptance runs (`NOT_VERIFIED_IN_PUBLIC_REPO` — raw run artifacts and logs live outside this public repository and must be inspected in the private ops evidence store before relying on them):
 
 ```text
 semantic runtime: V1.3.12 + valtown-adapter.2
-runtime IDs:      5/5 PASS (reported summary; external control-plane record)
-live acceptance:  29/29 PASS (reported summary; external control-plane record)
+runtime IDs:      5/5 PASS (reported summary; external ops record)
+live acceptance:  29/29 PASS (reported summary; external ops record)
 ```
 
 ## Authority boundary
@@ -79,7 +79,7 @@ The global state remains:
 PRODUCTION=NO_GO
 ```
 
-Semantic acceptance does not automatically close governance or production gates. In the current control-plane state, canonical semantic acceptance remains blocked pending the required independent governance/security seat.
+Semantic acceptance does not automatically close governance or production gates. Independent governance and security approval is still required before any production promotion.
 
 ## Why this matters
 
@@ -93,4 +93,4 @@ The goal is not to make an agent sound more certain. The goal is to make it poss
 
 ## Truth boundary
 
-This case study documents a bounded RUMBO Agent Reliability result. It does **not** claim OpenAI endorsement, certification, employment, global production readiness, or closure of all canonical gates.
+This case study documents a bounded RUMBO Agent Reliability result. It does **not** claim OpenAI endorsement, certification, employment, global production readiness, or closure of all remaining production gates.
