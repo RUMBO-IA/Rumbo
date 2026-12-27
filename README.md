@@ -2,9 +2,13 @@
 
 [![Public privacy gate](https://github.com/RUMBO-IA/Rumbo/actions/workflows/privacy-gate.yml/badge.svg?branch=main)](https://github.com/RUMBO-IA/Rumbo/actions/workflows/privacy-gate.yml)
 
-Human-controlled AI CRM and automation for small businesses in Latin America.
+**Operational AI Systems** with human control, explicit boundaries and verifiable outcomes.
 
-RUMBO IA helps small businesses organize customer conversations, leads, follow-ups, approved business knowledge and commercial workflows while keeping humans in control of sensitive decisions.
+RUMBO IA builds operational AI systems across three public pillars: **Revenue Recovery**, **Agent Reliability**, and **Guardian**. Sensitive actions remain human-supervised, and public claims stay bounded to evidence that can be read back and verified.
+
+## Brand governance
+
+RUMBO brand identity, naming roles, claim classes and publication guardrails are governed by [`docs/brand/BRAND_SYSTEM_V1.md`](docs/brand/BRAND_SYSTEM_V1.md) and the machine-readable [`docs/brand/identity_registry_v1.json`](docs/brand/identity_registry_v1.json). Generated or publishable identity names must pass the fail-closed brand admission contract; unknown or explicitly non-canonical names are not implicitly authorized.
 
 ## Engineering controls
 
@@ -12,15 +16,14 @@ The public repository keeps consequential behavior behind explicit verification 
 
 - sensitive business actions remain human-supervised;
 - the public privacy gate runs on branch pushes and on pull requests targeting `main`;
-- CI checks public privacy invariants, commercial-offer coherence, and security-header configuration;
+- CI checks public privacy invariants, commercial-offer coherence, security-header configuration, and the RUMBO brand contract on governed brand/public surfaces;
 - repository security and reporting rules are documented in [`SECURITY.md`](SECURITY.md).
 
 ## Release posture
 
-This repository distinguishes the mutable Git `main` branch from production traffic. The current `main` head is intentionally not hardcoded here; GitHub is the source of truth for the branch head. The production domain `rumbo.verso.fans` is intentionally serving the audited application commit `35af1ddc7a000069f686574f750f16bec2926dc4` through Vercel deployment `dpl_6NvixhNBiCbUUmSjnPJWC5MjB9ni`.
+This repository distinguishes the mutable Git `main` branch from production traffic. The current `main` head is intentionally not hardcoded here; GitHub is the source of truth for the branch head. The canonical production binding for `rumbo.verso.fans` is application commit `3c51022b351d0860a5e0a5137790fde8b31ecea3` through Vercel deployment `dpl_BYv6SWNC8PMmQqZYdaQnhoxQvzCf`, branch `feat/public-portfolio-home-v1-20260912`, authorized by canonical registry issue #72 comment `8007212490`. The prior live baseline was application commit `e4eb01402924e652f6cc28ae7f1082ab8ef3777f` through Vercel deployment `dpl_2fTbkjPsigHpt6yUiaQwnGhcrSfn`. The guarded runner received an invalid JSON response from the Vercel CLI; a later read-only alias check and the full public-surface verifier confirmed the exact release is live. The terminal lock state `PROMOTION_COMPLETED` records that verified effect. It does not claim that the original runner process returned a successful provider payload. The historical `PROMOTION_UNVERIFIED` marker remains on issue #72.
 
 Changes to `main` do not automatically promote production: Git deployments for `main` are disabled, and production promotion is explicit and subject to the Safe Merge Authority gates.
-
 
 ## Current status
 
@@ -31,6 +34,7 @@ RUMBO IA is bootstrapped, founder-operated in Argentina and currently pre-revenu
 ## Public links
 
 - Website: https://rumbo.verso.fans
+- Trust Center: https://rumbo.verso.fans/trust-center
 - AI Workflow Reliability Reference: https://sebastian-ai-workflow-reliability.miniup.app/
 
 ## Commercial entry

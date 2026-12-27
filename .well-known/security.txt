@@ -1,0 +1,6 @@
+Contact: https://github.com/RUMBO-IA/Rumbo/security/advisories/new
+Contact: mailto:sebastian@rumbo.verso.fans
+Expires: 2027-12-03T23:59:59Z
+Preferred-Languages: en, es
+Canonical: https://rumbo.verso.fans/.well-known/security.txt
+Policy: https://github.com/RUMBO-IA/Rumbo/blob/main/SECURITY.md

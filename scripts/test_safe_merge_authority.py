@@ -41,8 +41,8 @@ class PolicyTests(unittest.TestCase):
     def test_privacy_workflow_identity_is_pinned(self):
         self.assertEqual(policy.DEFAULT_POLICY.privacy_workflow_id, 347174988)
         self.assertEqual(policy.DEFAULT_POLICY.privacy_workflow_path, ".github/workflows/privacy-gate.yml")
-        self.assertEqual(policy.DEFAULT_POLICY.privacy_workflow_blob, "3ab38299fd55f9182e9e10834b04550cc832557a")
-        self.assertEqual(policy.DEFAULT_POLICY.privacy_workflow_sha256, "e7fd1d50d447ac9ffcc255766d14cab0f41979d9115607845745943bb8e0d96b")
+        self.assertEqual(policy.DEFAULT_POLICY.privacy_workflow_blob, "1cb3ed7881961516b54fb5ab663890914440463a")
+        self.assertEqual(policy.DEFAULT_POLICY.privacy_workflow_sha256, "b2f9e4919268b618e6d601c0e9280df8b376a9dec338e71483d3c4a551795bc6")
 
 
 class ReceiptTests(unittest.TestCase):

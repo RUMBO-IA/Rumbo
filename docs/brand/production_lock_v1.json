@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "registry_issue": "RUMBO-IA/Rumbo#72",
+  "owner_authorization_comment_id": 8007212490,
+  "application_sha": "3c51022b351d0860a5e0a5137790fde8b31ecea3",
+  "deployment_id": "dpl_BYv6SWNC8PMmQqZYdaQnhoxQvzCf",
+  "source_branch": "feat/public-portfolio-home-v1-20260912",
+  "pre_transaction_deployment_id": "dpl_2fTbkjPsigHpt6yUiaQwnGhcrSfn",
+  "pre_transaction_application_sha": "e4eb01402924e652f6cc28ae7f1082ab8ef3777f",
+  "domain": "rumbo.verso.fans",
+  "project_id": "prj_ja64KXsOwlIqUawUyBe8VYu4Gc2i",
+  "status": "AUTHORIZED",
+  "transaction_state": "PROMOTION_COMPLETED",
+  "invariant": "MAIN_ADVANCE != PRODUCTION_AUTHORITY"
+}
